@@ -42,7 +42,7 @@ jobs:
         run: python3 -m unittest discover -s scripts -p 'test_mobile_toolchain.py'
       - name: Unit tests
         working-directory: android
-        run: sh ./gradlew --parallel --max-workers=4 :app:testDebugUnitTest
+        run: sh ./gradlew --parallel --max-workers=4 :app:testDebugUnitTest :plugin-sdk:testDebugUnitTest
       - name: Build signed release APK
         working-directory: android
         env:

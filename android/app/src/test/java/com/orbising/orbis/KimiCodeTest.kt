@@ -73,6 +73,13 @@ class KimiCodeTest {
         assertEquals(emptyList<String>(), deviceAgentFeatures(ready("""{"hostFeatures":["agent.opencode"]}""")))
     }
 
+    @Test fun `render negotiation is independent of Kimi support`() {
+        val renderOnly = ready("""{"hostFeatures":["device.features","message.content-render.v1"]}""")
+        assertEquals(listOf("agent.dshDesktop", MESSAGE_RENDER_FEATURE), deviceAgentFeatures(renderOnly))
+        val both = ready("""{"hostFeatures":["device.features","message.content-render.v1","agent.kimiCode"]}""")
+        assertEquals(listOf("agent.dshDesktop", "agent.kimiCode", MESSAGE_RENDER_FEATURE), deviceAgentFeatures(both))
+    }
+
     @Test fun `one native row retires all merged optimistic sends but never another same-text send`() {
         val native = Json.decodeFromString(ChatMessage.serializer(),
             """{"messageId":"native","role":"user","content":[{"type":"text","text":"same"}],"timestamp":1,"clientMessageId":"a","clientMessageIds":["a","b"]}""")

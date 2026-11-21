@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "packages/relay/src/web/index.html"
+        ],
+        "createdAt": "2026-11-20T00:57:37.116Z",
+        "reason": "Codex verified: Relay serves linked CSS through /assets URL mappings the source scanner cannot resolve; Chromium measured headings 28/20px and lead text 15/13px at 1440px and 390px widths."
+      }
+    ]
+  }
+}

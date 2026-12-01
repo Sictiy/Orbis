@@ -167,7 +167,7 @@ CLI 与桌面应用复用核心服务，但桌面还承担首次激活、安装�
 2. **Codex 终端与 Codex Desktop 是独立后端。** 它们拥有不同的连接、命名空间和生命周期，不能另起一个终端服务端来代替桌面应用自己的运行状态。
 3. **当前 DeepSeek 默认走 Web 后端。** `dsh-runtime.ts` 仍保留旧 ACP 实现供兼容调用，但 ACP 不是当前默认接入链路。
 
-当前 Codex 终端实现会准备与所选 CLI 精确匹配的官方 `codex-app-server-package`，通过 `--session-source cli` 启动服务端；官方 CLI 继续承担 TUI。见 [codex-terminal-server.ts](../../packages/host/src/codex-terminal-server.ts)。
+Codex 终端后端用选定的 CLI 启动 `codex app-server --listen`，通过 WebSocket 交换 JSON-RPC 消息。官方 CLI 继续承担 TUI。见 [codex-daemon.ts](../../packages/host/src/codex-daemon.ts)。
 
 终端 shim 主要截获无参数交互式 `codex`；带参数调用及 Host 离线回退有独立处理。每个受管理终端使用独立连接，通过关联的原生响应确定其当前 thread，不能凭全局广播或相同目录推断归属。
 
@@ -451,7 +451,7 @@ TypeScript 构建成功，不代表 Qt、Android、iOS 和 QUIC 组件均已构�
 当前应明确保留的能力边界：
 
 - **DSH Desktop 尚未实现、未部署**，当前默认接入是 Web，见 [ADR-0076](../adr/0076-deepseek-harness-desktop-integration.md)。
-- 通用 CLI 无头产品与 Linux 桌面支持仍有提案和验证缺口，见 [ADR-0077](../adr/0077-cli-host-and-headless-validation.md) 与 [ADR-0078](../adr/0078-linux-desktop-host.md)。
+- Linux CLI 已提供 Ubuntu 24.04 的 x64 和 ARM64 预览包，支持前台无头运行。Linux 图形桌面仍无安装包。见 [安装说明](../../README.md)。
 - QUIC 已有实现，自动模式当前仍选择 WS；性能与设备验收需要单独看证据。
 - 统一能力模型不代表每个 Agent 都支持全部操作，应以实际发布和确认的能力为准。
 - 源码实现、自动测试、真机验收和实际部署是不同状态。

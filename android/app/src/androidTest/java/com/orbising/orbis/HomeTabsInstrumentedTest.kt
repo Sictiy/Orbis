@@ -36,7 +36,7 @@ class HomeTabsInstrumentedTest {
 
     private val destinations = listOf(
         Triple(HomeTab.Chat, "home-tab-chat", "聊天"),
-        Triple(HomeTab.Providers, "home-tab-providers", "供应商"),
+        Triple(HomeTab.Providers, "home-tab-providers", "Agent"),
         Triple(HomeTab.Settings, "home-tab-settings", "设置"),
     )
 

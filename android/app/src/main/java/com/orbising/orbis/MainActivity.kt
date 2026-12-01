@@ -419,6 +419,8 @@ internal fun RemoteApp(
     }
     fun openNewSessionDraft(recoverLaunchId: String? = null) {
         pluginNavigation.cancel()
+        selectedPlugin = null
+        homeTab = HomeTab.Chat
         model.selectRuntime(null)
         val draft = sessionDrafts.draft(state.hostId)
         recoverLaunchId?.let { model.recoveredLaunchDraft(state.hostId, it) }?.takeIf { draft.text.value.isBlank() }?.let {
@@ -668,7 +670,7 @@ internal fun RemoteApp(
                         onDismiss = model::clearError,
                     ) { action ->
                         when (action) {
-                            FeedbackAction.REPAIR -> addingHost = true
+                            FeedbackAction.REPAIR -> { pluginNavigation.cancel(); addingHost = true }
                             FeedbackAction.RECHECK -> model.retryFeedbackConnection()
                             FeedbackAction.SETTINGS -> if (visibleBanner?.condition == FeedbackCondition.VERSION)
                                 context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://orbising.com/#download")))
@@ -704,10 +706,10 @@ internal fun RemoteApp(
                                     error = pairingError ?: state.pairingFailure, pairingInProgress = pairingInProgress,
                                     pair = { relayUrl, code, qrRaw -> model.pair(relayUrl, code, qrRaw) { addingHost = false } },
                                     clearError = { model.clearPairingError(); model.clearError() },
-                                    onCancel = { addingHost = false; model.clearPairingError() },
+                                    onCancel = { pluginNavigation.cancel(); addingHost = false; model.clearPairingError() },
                                 )
                                 HomeOverlay.OfflineHistory -> AgentTheme(agentBrand(state.sessions[state.selectedOfflineSessionId]?.agentKind)) {
-                                    OfflineHistoryScreen(state, state.selectedOfflineSessionId, model, onBack = { model.selectOfflineSession(null) })
+                                    OfflineHistoryScreen(state, state.selectedOfflineSessionId, model, onBack = { pluginNavigation.cancel(); model.selectOfflineSession(null) })
                                 }
                                 HomeOverlay.Chat -> AgentTheme(agentBrand(state.runtimes[state.selectedRuntimeId]?.agentKind ?: state.launchPage?.agentKind ?:
                                     state.knownRuntimeSessions[state.selectedRuntimeId]?.let(state.sessions::get)?.agentKind)) {
@@ -715,7 +717,7 @@ internal fun RemoteApp(
                                         onBack = { pluginNavigation.cancel(); draftOrigin = null; model.selectRuntime(null) },
                                         onAbandonLaunch = { openNewSessionDraft(it) })
                                 }
-                                HomeOverlay.Downloads -> HostDownloadsScreen(state, model, onBack = { allDownloadsOpen = false })
+                                HomeOverlay.Downloads -> HostDownloadsScreen(state, model, onBack = { pluginNavigation.cancel(); allDownloadsOpen = false })
                                 null -> Unit
                             }
                         }
@@ -726,8 +728,8 @@ internal fun RemoteApp(
                             onDismiss = model::dismissToast,
                         ) { action ->
                             when (action) {
-                                FeedbackAction.UNDO -> { selectedPlugin = null; homeTab = HomeTab.Chat; openNewSessionDraft() }
-                                FeedbackAction.REPAIR -> addingHost = true
+                                FeedbackAction.UNDO -> openNewSessionDraft()
+                                FeedbackAction.REPAIR -> { pluginNavigation.cancel(); addingHost = true }
                                 FeedbackAction.RECHECK -> model.retryFeedbackConnection()
                                 FeedbackAction.SETTINGS -> { pluginNavigation.cancel(); selectedPlugin = null; homeTab = HomeTab.Settings }
                             }

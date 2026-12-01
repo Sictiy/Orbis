@@ -14,6 +14,9 @@ it("binds reference actions to a paired device and opens a rewritten file as it 
     await writeFile(file, "first");
     const refs = new MessageFileReferences();
     const ref = refs.register("答复 1.md", dir, "phone", "session")!;
+    const imageRef = refs.register(file, dir, "phone", "session", true)!;
+    expect(imageRef).toEqual(ref);
+    expect(refs.register(process.execPath, dir, "phone", "session", true)).toBeUndefined();
     expect(refs.register("./答复 1.md", dir, "phone", "session")).toEqual(ref);
     expect(refs.register("../outside.md", dir, "phone", "session")).toBeUndefined();
     await expect(refs.resolve(ref.referenceId, "other")).rejects.toThrow("message_file_unavailable");
@@ -28,7 +31,7 @@ it("binds reference actions to a paired device and opens a rewritten file as it 
     await expect(refs.resolve(ref.referenceId, "phone")).resolves.toBe(file);
     if (process.platform !== "win32") {
       await symlink(process.execPath, join(dir, "outside"));
-      const link = refs.register("outside", dir, "phone", "session")!;
+      const link = refs.register(join(dir, "outside"), dir, "phone", "session", true)!;
       await expect(refs.resolve(link.referenceId, "phone")).rejects.toThrow("message_file_unavailable");
     }
     refs.releaseDevice("phone");

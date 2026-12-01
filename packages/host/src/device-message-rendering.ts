@@ -52,15 +52,15 @@ export class DeviceMessageRendering {
     if (envelope?.type !== "runtime.event" || !object(envelope.event)) return message;
     const event = envelope.event as RuntimeEvent;
     const runtimeId = String(envelope.runtimeId);
-    const resolve = (path: string) => options.rich ? this.#files.register(path, options.cwd, deviceId, runtimeId) : undefined;
+    const resolve = (path: string, workspaceOnly = false) => options.rich ? this.#files.register(path, options.cwd, deviceId, runtimeId, workspaceOnly) : undefined;
     const project = (value: ChatMessage, streaming = false): ChatMessage => {
       const registered = new Map<string, string>();
-      const register = (path: string) => {
-        const file = resolve(path);
+      const register = (path: string, workspaceOnly = false) => {
+        const file = resolve(path, workspaceOnly);
         if (file) registered.set(file.referenceId, file.key);
         return file;
       };
-      let normalized = options.codex ? normalizeCodexMessage(value, register, streaming) : value;
+      let normalized = options.codex ? normalizeCodexMessage(value, register, streaming, options.rich ? (path) => register(path, true) : undefined) : value;
       if (!options.rich) return downgradeMessageForLegacy(normalized);
       if (streaming || value.role !== "assistant") return normalized;
       const known = new Set(normalized.content.flatMap(block => {

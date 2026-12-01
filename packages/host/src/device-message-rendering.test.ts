@@ -39,6 +39,31 @@ describe("MSG-RENDER-01 device message rendering", () => {
     expect(project(false, () => path)).toMatchObject({ event: { message: { content: [{ type: "text", text: "生成图片暂不可显示" }] } } });
   });
 
+  it("projects local Markdown images in place in live and historical messages without exposing their paths", () => {
+    const first = join(cwd, "hardware", "model-rear-view.png").replaceAll("\\", "/");
+    const second = "hardware/model%20overview.png";
+    const outside = resolve(cwd, "../outside.png").replaceAll("\\", "/");
+    const literal = `![内部示例](${first})`;
+    const code = `\`\`\`md\n${literal}\n\`\`\``;
+    const message = assistant(`${code}\n\n**新版后壳内侧。**\n\n${literal}\n\n零件总览。\n\n![总览](${second})\n\n![越界](${outside})\n\n![外链](https://example.invalid/photo.png)`);
+    const render = renderer();
+    const event = { type: "message.finished", message } as const;
+    const expected = [
+      { type: "text", text: expect.stringContaining(code) },
+      { type: "render", renderKind: "file_reference", purpose: "output", file: { fileName: "model-rear-view.png", referenceId: expect.stringMatching(/^orbis-message-file:/) } },
+      { type: "text", text: expect.stringContaining("零件总览。") },
+      { type: "render", renderKind: "file_reference", purpose: "output", file: { fileName: "model overview.png", referenceId: expect.stringMatching(/^orbis-message-file:/) } },
+      { type: "text", text: expect.stringContaining(`![越界](${outside})\n\n![外链](https://example.invalid/photo.png)`) },
+    ];
+    expect(render(event, true)).toMatchObject({ message: { content: expected } });
+    expect(render(event, false)).toEqual(event);
+    expect(render({ ...event, type: "message.started" }, true)).toEqual({ ...event, type: "message.started" });
+    const entry = { entryId: "m1", parentId: null, type: "message", timestamp: "2026-11-19T00:00:00Z", data: { message } };
+    const history = selectSessionSyncSnapshot([entry], "session", "m1", { sessionId: "session", syncId: "s", range: "preview" });
+    expect(render(history, true)).toMatchObject({ display: { entries: [{ message: { content: expected } }] } });
+    expect(history.entries[0]?.data).toEqual({ message });
+  });
+
   it("withholds split directives even when no device saw the beginning; repeated projection does not append twice", () => {
     const render = renderer();
     const first = { type: "message.delta", messageId: "m1", delta: "Look here: :codex-file" } as const;

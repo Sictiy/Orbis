@@ -23,7 +23,7 @@ const control = (value: string): boolean => [...value].some(ch => {
 });
 
 /** Codex only: overwrite device presentation, never the native message. */
-export function normalizeCodexMessage(message: ChatMessage, resolve: ResolveFile, streaming = false): ChatMessage {
+export function normalizeCodexMessage(message: ChatMessage, resolve: ResolveFile, streaming = false, resolveImage?: ResolveFile): ChatMessage {
   if (message.role !== "assistant") return message;
   const outputs = new Map<string, Extract<RemoteContent, { type: "render" }>>();
   const content = message.content.map((block): RemoteContent => {
@@ -45,10 +45,51 @@ export function normalizeCodexMessage(message: ChatMessage, resolve: ResolveFile
       return resolved ? `[${escapeMarkdown(label)}](<${resolved.referenceId}>)` : escapeMarkdown(label);
     });
   });
-  if (outputs.size === 0 && content.every((block, i) => block === message.content[i])) return message;
+  if (!resolveImage && outputs.size === 0 && content.every((block, index) => block === message.content[index])) return message;
   const visible = content.map(block => outputs.size > 0 && block.type === "text" ? { ...block, text: block.text.replace(/[ \t\n\r]+$/gu, "") } : block)
     .filter(block => block.type !== "text" || block.text.trim() || block.truncated);
-  return { ...message, content: [...visible, ...outputs.values()] };
+  const projected = resolveImage && !streaming ? projectMarkdownImages(visible, resolveImage) : visible;
+  if (outputs.size === 0 && projected.length === message.content.length && projected.every((block, index) => block === message.content[index])) return message;
+  return { ...message, content: [...projected, ...outputs.values()] };
+}
+
+function projectMarkdownImages(content: RemoteContent[], resolve: ResolveFile): RemoteContent[] {
+  let remaining = 32;
+  return content.flatMap(block => {
+    if (block.type !== "text" || block.truncated || block.text.length > 256 * 1024 || !block.text.includes("![") || !remaining) return [block];
+    const projected: RemoteContent[] = [];
+    let cursor = 0, searchFrom = 0;
+    const source = block.text.replace(/\r\n?/gu, "\n");
+    let tokens: ReturnType<typeof markdown.lexer>;
+    try { tokens = markdown.lexer(source); } catch { return [block]; }
+    for (const token of tokens) {
+      const start = source.indexOf(token.raw, searchFrom);
+      if (start < 0) return [block];
+      searchFrom = start + token.raw.length;
+      if (token.type !== "paragraph" || !Array.isArray(token.tokens) || token.tokens.length !== 1 || token.tokens[0]?.type !== "image") continue;
+      const image = token.tokens[0];
+      if (typeof image.href !== "string" || !image.href || image.href.length > maxDirectiveLength) continue;
+      let path: string;
+      try { path = decodeURIComponent(image.href); } catch { continue; }
+      if (control(path) || /[?#]/u.test(path) || /^[\\/]{2}/u.test(path) ||
+          (/^[a-z][a-z\d+.-]*:/iu.test(path) && !/^[a-z]:[\\/]/iu.test(path))) continue;
+      const fileName = path.split(/[\\/]/u).at(-1)!;
+      if (fileName.length > 255 || !/\.(?:png|jpe?g|webp)$/iu.test(fileName)) continue;
+      const file = resolve(path);
+      if (!file) continue;
+      const before = source.slice(cursor, start);
+      if (before.trim()) projected.push({ ...block, text: before });
+      projected.push({ type: "render", renderKind: "file_reference", purpose: "output",
+        text: (typeof image.text === "string" && image.text.trim() ? image.text : fileName).slice(0, 4096),
+        file: { fileName, referenceId: file.referenceId } });
+      cursor = searchFrom;
+      if (!--remaining) break;
+    }
+    if (!cursor) return [block];
+    const after = source.slice(cursor);
+    if (after.trim()) projected.push({ ...block, text: after });
+    return projected;
+  });
 }
 
 /** Released App/adapter parsers receive only their existing text vocabulary and display revision. */

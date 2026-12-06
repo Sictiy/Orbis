@@ -9,7 +9,7 @@ internal const val RUNTIME_CLOSE_CAPABILITY = "orbis-close"
 internal const val RUNTIME_VIEW_CLOSE_FEATURE = "runtime.view-close.v1"
 internal const val RUNTIME_VIEW_CLOSE_CAPABILITY = "orbis-exit-view"
 
-private val sharedViewKinds = setOf("opencode", "kimiCode", "hermes", "openclaw")
+private val sharedViewKinds = setOf("breezell", "opencode", "kimiCode", "hermes", "openclaw")
 internal val RuntimeSummary.viewOnlyClose: Boolean
     get() = agentKind == "codexDesktop" || agentKind in sharedViewKinds
 
@@ -111,7 +111,7 @@ internal fun RemoteState.closeImpact(id: String): RuntimeCloseImpact? {
         if (queued > 0) add(L10n.tr("有 {0} 条消息尚未确认送达，关闭后可能不会发送。", queued))
     }
     val effect = when (runtime.agentKind) {
-        "codexDesktop", "opencode", "kimiCode", "hermes", "openclaw" -> L10n.tr("只退出手机视图，不会停止电脑端的工作。")
+        "codexDesktop", "opencode", "kimiCode", "hermes", "openclaw", "breezell" -> L10n.tr("只退出手机视图，不会停止电脑端的工作。")
         "claude" -> L10n.tr("将结束电脑上的 Claude Code 进程；不能确认所有后台任务都会停止。")
         "codex" -> L10n.tr("将尝试关闭电脑上的 Codex 终端；不能确认所有后台任务都会停止。")
         "dsh", "dshDesktop" -> L10n.tr("关闭会尝试停止当前回合；不能确认所有后台任务都会停止。")

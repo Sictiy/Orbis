@@ -86,7 +86,7 @@ internal fun SessionDraftCard(state: RemoteState, open: Boolean, presetCwd: Stri
     var permissionCategory by remember { mutableStateOf<String?>(null) }
     var proposedPermissions by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val enabledAgentKinds = state.enabledAgentKinds()
-    val supported: Set<String>? = (state.launchableAgents ?: state.supportedAgents)?.filterTo(mutableSetOf()) { enabledAgentKinds?.contains(it) != false }
+    val supported: Set<String>? = (state.launchableAgents ?: state.supportedAgents)?.filterTo(mutableSetOf()) { it != "breezell" && enabledAgentKinds?.contains(it) != false }
         ?: enabledAgentKinds?.let { emptySet() }
     val openCode = state.openCodeAvailability.takeIf { state.e2eReady && enabledAgentKinds?.contains("opencode") != false }
     val showOpenCode = openCode != null || (state.e2eReady && supported?.contains("opencode") == true)

@@ -315,6 +315,7 @@ export const RUNTIME_VIEW_CLOSE_FEATURE = "runtime.view-close.v1";
 export const RUNTIME_VIEW_CLOSE_CAPABILITY = "orbis-exit-view";
 export const HOST_FEATURE_IMPORT_TARGET = "external-import.target-v1";
 export const DEVICE_FEATURE_OPENCODE = "agent.opencode";
+export const DEVICE_FEATURE_BREEZELL = "agent.breezell";
 export const DEVICE_FEATURE_AGY = "agent.agy";
 const DeviceFeatureSchema = z.string().min(1).max(64).regex(/^[a-z][A-Za-z0-9.-]*$/);
 
@@ -1133,7 +1134,8 @@ const validPreviewLimit = ({ maxBytes, previewFormat, web }: { maxBytes?: number
 export const RuntimeCommandSchema = z.discriminatedUnion("type", [
   TurnChangesListRequestSchema, TurnChangesReadRequestSchema, FileChangeDetailReadRequestSchema, FileChangeDetailCancelSchema,
   ToolContentReadRequestSchema, ToolContentCancelSchema, ToolInventoryReadRequestSchema, ToolInventoryOpenRequestSchema,
-  z.strictObject({ type: z.literal("file.download"), path: z.string().min(1), ...previewDownloadFields }).refine(validPreviewLimit),
+  z.strictObject({ type: z.literal("file.download"), path: z.string().min(1), workspaceSessionId: z.string().min(1).max(1024).optional(), ...previewDownloadFields })
+    .refine(command => validPreviewLimit(command) && (command.workspaceSessionId === undefined || (command.previewFormat === undefined && command.web === undefined))),
   z.strictObject({ type: z.literal("artifact.download"), artifactId: z.string().uuid(), ...previewDownloadFields }).refine(validPreviewLimit),
   z.strictObject({
     type: z.literal("artifact.cancel"),

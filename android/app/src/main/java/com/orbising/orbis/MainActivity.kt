@@ -1970,6 +1970,7 @@ internal fun ChatScreen(
             composerFocusRequester.requestFocus()
         }
     }
+    val breezellComposer = runtime?.agentKind == "breezell"
     val openClawComposer = (runtime?.agentKind ?: state.launchPage?.agentKind) == "openclaw"
     var selectedSlashCommandName by remember(runtimeId) { mutableStateOf<String?>(null) }
     var modelConfigurationOpen by remember(runtimeId) { mutableStateOf(false) }
@@ -2134,11 +2135,11 @@ internal fun ChatScreen(
     val attachedUploads = runtimeUploads.filter { it.taskId in attachedTaskIds }
     val attachablePaths = attachedUploads.filter { it.status == "completed" }.mapNotNull(UploadTask::remotePath)
     // 基础协议支持附件路径，不使用 `messageAttachments` 能力位（ADR-0012）。
-    val canAttachFiles = !kimiCode && !openClawComposer && runtime != null && state.hostId != null
+    val canAttachFiles = !kimiCode && !openClawComposer && !breezellComposer && runtime != null && state.hostId != null
     val hasComposerAttachments = canAttachFiles && attachedTaskIds.isNotEmpty()
     val composerMode = composerAction(
-        isWorking = runtime?.status == "running",
-        input = if (openClawComposer || kimiCode) "" else input,
+        isWorking = runtime?.status == "running" || breezellComposer && runtime?.status == "waiting_local_interaction",
+        input = if (openClawComposer || kimiCode || breezellComposer) "" else input,
         hasAttachments = hasComposerAttachments,
     )
     var attachmentMenuExpanded by remember(runtimeId, sessionId) { mutableStateOf(false) }
@@ -2527,7 +2528,7 @@ internal fun ChatScreen(
             Column {
             TopAppBar(
                 title = {
-                    BoxWithConstraints(Modifier.testTag("session-model-entry").clickable(enabled = runtime != null,
+                    BoxWithConstraints(Modifier.testTag("session-model-entry").clickable(enabled = runtime != null && !breezellComposer,
                         onClickLabel = if (runtime?.agentKind == "opencode") L10n.tr("会话配置") else L10n.tr("模型与深度")) { modelConfigurationOpen = true }) {
                         val compactConfiguration = maxWidth < 200.dp * LocalDensity.current.fontScale
                         Column {
@@ -2611,7 +2612,7 @@ internal fun ChatScreen(
                         allowCancel = !kimiCode,
                         onCancel = model::cancelQueuedMessage,
                     )
-                    OrbisCollapse(expanded = !kimiCode && !openClawComposer && deliveryChoicesVisible(showDeliveryChoices, runtime?.status)) {
+                    OrbisCollapse(expanded = !kimiCode && !openClawComposer && !breezellComposer && deliveryChoicesVisible(showDeliveryChoices, runtime?.status)) {
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = RemoteUi.PagePadding, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2636,7 +2637,7 @@ internal fun ChatScreen(
                             )
                         }
                     }
-                    if (!openClawComposer) SlashCommandPicker(
+                    if (!openClawComposer && !breezellComposer) SlashCommandPicker(
                         input = input,
                         commands = slashCommands,
                         selectedCommandName = selectedSlashCommandName,
@@ -2819,7 +2820,7 @@ internal fun ChatScreen(
                         },
                         modifier = Modifier.weight(1f).focusRequester(composerFocusRequester)
                             .onGloballyPositioned { sendFlight.composer = it.boundsInWindow() },
-                        placeholder = { Text(L10n.tr(if (openClawComposer) "发给 {0}" else "发给 {0}，/ 命令", LocalAgentBrand.current.title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        placeholder = { Text(L10n.tr(if (openClawComposer || breezellComposer) "发给 {0}" else "发给 {0}，/ 命令", LocalAgentBrand.current.title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         trailingIcon = {
                             NeumorphIconButton(
                                 onClick = {

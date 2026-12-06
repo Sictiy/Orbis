@@ -239,7 +239,7 @@ export class DesktopRuntime {
       const keepKimi = this.#legacyKimiEnabled ?? kimi?.kimiCodeEnabled;
       const legacyKimiKind = kimi?.kimiCodeSource === "desktop" ? KIMI_DESKTOP_KIND : KIMI_KIND;
       return { ...(openClaw.url ? { openclaw: true } : {}), ...(keepKimi === undefined ? {} : { [legacyKimiKind]: keepKimi }), ...(this.#legacyDshEnabled ? { dsh: true } : {}), ...(this.#legacyCodexEnabled ? { codex: true } : {}), ...(this.#legacyPiEnabled ? { pi: true } : {}), ...(this.#legacyClaudeEnabled ? { claude: true } : {}) };
-    }, kind => kind !== "agy" || !this.#qa), snapshot => {
+    }, kind => (kind !== "agy" || !this.#qa) && (kind !== "breezell" || !this.#qa && process.platform === "win32")), snapshot => {
       if (!snapshot.agents.some(row => row.kind === "dshDesktop" && row.enabled)) this.#cancelDshDesktopOpen();
       if (!this.#agentEnablement.allows("claude")) this.#claudeIntegrationAbort?.abort();
       if (this.#poll) this.#prepareClaudeIntegration();
@@ -1094,6 +1094,7 @@ export class DesktopRuntime {
         ...(this.#qa ? {} : { createKimiCodeRuntime, kimiCodeDesktopSupported: supportsKimiDesktop, openClawLauncher: createOpenClawLocalLauncher(),
           createOpenCodeConnection: () => new OpenCodeServiceConnection({ launcher: createOpenCodeLocalLauncher() }) }),
         agentEnablement: this.#agentEnablement,
+        breezell: this.#qa ? false : "desktop",
         ...(this.#qa ? { openClaw: false as const, opencodeConnection: false as const } : {}),
         providers: this.#providers,
         prepareLocalAgent: async (kind, lease) => {

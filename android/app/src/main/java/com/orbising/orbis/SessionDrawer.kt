@@ -105,7 +105,8 @@ internal enum class DrawerAgentFilter(
     OpenClaw("openclaw", "OpenClaw", "openclaw"),
     Hermes("hermes", "Hermes Agent", "hermes"),
     Agy(AGY_KIND, "Antigravity CLI", AGY_KIND),
-    OpenCode("opencode", "OpenCode", "opencode");
+    OpenCode("opencode", "OpenCode", "opencode"),
+    Breezell("breezell", "Breezell", "breezell");
 
     fun matches(row: CachedSessionRow): Boolean = kind == null ||
         if (kind == KIMI_CODE_KIND || kind == KIMI_CODE_DESKTOP_KIND) kimiKind(row.agentKind, row.sessionId) == kind else row.agentKind == kind
@@ -131,6 +132,7 @@ private fun DrawerAgentFilterMenu(
     hermes: Boolean = false,
     agy: Boolean = false,
     openCode: Boolean = false,
+    breezell: Boolean = false,
     enabledAgentKinds: Set<String>? = null,
     unifiedCodex: Boolean = false,
 ) {
@@ -182,6 +184,7 @@ private fun DrawerAgentFilterMenu(
                     DrawerAgentFilter.Hermes -> hermes || filter == selected
                     DrawerAgentFilter.OpenClaw -> openClaw
                     DrawerAgentFilter.OpenCode -> openCode || filter == selected
+                    DrawerAgentFilter.Breezell -> breezell || filter == selected
                     else -> true
                 }
             }.forEach { filter ->
@@ -473,6 +476,7 @@ internal fun SessionDrawer(
                         agy = state.supportedAgents?.contains(AGY_KIND) == true || state.sessions.values.any { it.agentKind == AGY_KIND },
                         openCode = state.openCodeAvailability != null || state.supportedAgents?.contains("opencode") == true ||
                             state.sessions.values.any { it.agentKind == "opencode" },
+                        breezell = state.supportedAgents?.contains("breezell") == true || state.sessions.values.any { it.agentKind == "breezell" },
                     )
 
                 }
@@ -914,7 +918,7 @@ private fun drawerArchiveUnavailableReason(row: CachedSessionRow, state: RemoteS
     row.agentKind == "openclaw" && !state.openClawNegotiated -> L10n.tr("连接电脑后可操作")
     row.catalogEntry?.agentKind == null -> L10n.tr("尚未获取会话类型")
     row.sessionId in state.archivingSessionIds -> L10n.tr("处理中…")
-    row.agentKind == "hermes" || row.agentKind == AGY_KIND -> L10n.tr("不支持归档")
+    row.agentKind in setOf("hermes", AGY_KIND, "breezell") -> L10n.tr("不支持归档")
     row.isArchived || !row.isOnline -> null
     row.agentKind == "pi" -> L10n.tr("请先退出 Pi 会话")
     row.agentKind == "claude" -> L10n.tr("请先退出 Claude Code 会话")

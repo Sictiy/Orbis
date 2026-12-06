@@ -53,6 +53,7 @@ import {
   DEVICE_FEATURE_MESSAGE_RENDER,
   DEVICE_FEATURE_OPENCODE,
   DEVICE_FEATURE_AGY,
+  DEVICE_FEATURE_BREEZELL,
   DEVICE_FEATURE_KIMI_CODE,
   DEVICE_FEATURE_KIMI_CODE_DESKTOP,
   DEVICE_FEATURE_OPENCLAW,
@@ -110,7 +111,7 @@ import { buildAgentStateSnapshot, buildAgentStateSnapshotParts } from "./agent-s
 import { AgentStateSubscriptions } from "./agent-state-subscriptions.js";
 import { AgentConversationState } from "./agent-conversation-state.js";
 import { DeviceMessageRendering } from "./device-message-rendering.js";
-import { MessageFileReferences } from "./message-file-references.js";
+import { MessageFileReferences, validMessageFilePathText } from "./message-file-references.js";
 import { DeviceViewFacts } from "./device-view-facts.js";
 import { RuntimeCommandLifecycle } from "./runtime-command-lifecycle.js";
 import {
@@ -139,9 +140,11 @@ import { relayHttpBase } from "./config.js";
 import { CodexRuntime } from "./codex-runtime.js";
 import { CodexHistoryCatalog, codexMode, isCodexHistoryId, isCodexKind, type CodexHistoryRead } from "./codex-history-catalog.js";
 import { OpenCodeServiceConnection, type OpenCodeServiceStatus } from "./opencode-service-connection.js";
+import { BreezellBackend } from "./breezell-backend.js";
+import { BreezellSetupError, prepareBreezellDesktop } from "./breezell-setup.js";
 import { OpenCodeBackend } from "./opencode-backend.js";
 import type { DshRuntime } from "./dsh-runtime.js";
-import { DSH_DESKTOP_KIND, OPENCODE_KIND, OPENCODE_RUNTIME_PREFIX, policyAgentViews, allowsAgent, allowsAgentIdentity, allowsAgentRequest, allowsRuntime, applyDeviceViewEpoch, deviceAgentView,
+import { BREEZELL_PREFIX, DSH_DESKTOP_KIND, OPENCODE_KIND, OPENCODE_RUNTIME_PREFIX, policyAgentViews, allowsAgent, allowsAgentIdentity, allowsAgentRequest, allowsRuntime, applyDeviceViewEpoch, deviceAgentView,
   hiddenKinds, negotiatedAgentFeature, projectAgentMessage, projectBackendDomain, type AgentView } from "./device-agent-visibility.js";
 import { OpenClawBackend } from "./openclaw-backend.js";
 import { loadOpenClawConfig, openClawUrl, type OpenClawConfig } from "./openclaw-gateway.js";
@@ -195,7 +198,7 @@ const sessionLane = (sessionId: string): string => JSON.stringify(["session", se
 /** The backend a resume addresses, from its explicit kind or namespaced ID; a legacy bare ID stays undefined. */
 function resumeAgentKind(target: { sessionId: string; agentKind?: AgentKind | undefined }): AgentKind | undefined {
   const id = target.sessionId, history = isCodexHistoryId(id as unknown);
-  return (kimiKindFromId(id) ?? (isAgyId(id) ? AGY_KIND : undefined) ?? target.agentKind) ?? (id.startsWith(OPENCLAW_PREFIX) ? OPENCLAW_KIND : id.startsWith("hermes:") ? "hermes"
+  return (kimiKindFromId(id) ?? (isAgyId(id) ? AGY_KIND : undefined) ?? target.agentKind) ?? (id.startsWith(BREEZELL_PREFIX) ? "breezell" : id.startsWith(OPENCLAW_PREFIX) ? OPENCLAW_KIND : id.startsWith("hermes:") ? "hermes"
     : history ? "codex" : id.startsWith("codex-desktop:") ? "codexDesktop"
     : id.startsWith("dsh-desktop:") ? "dshDesktop" : id.startsWith("dsh:") ? "dsh" : undefined);
 }
@@ -303,6 +306,7 @@ export type HostServiceOptions = {
   codexDesktopRuntime?: CodexRuntime;
   /** Connection monitor; a production launcher is injected only when local startup is permitted. */
   opencodeConnection?: OpenCodeServiceConnection | false;
+  breezell?: false | "desktop";
   createAgyRuntime?: (hostId: string) => AgyRuntime;
   agyCredentialConfigured?: () => boolean;
   agyCredentialVerified?: () => boolean;
@@ -444,6 +448,7 @@ export class HostService {
       },
     },
     agy: { start: async lease => this.#startManagedAgy(lease), stop: () => this.#stopManagedAgy() },
+    breezell: { start: async lease => this.#startBreezell(lease), stop: async () => this.#stopBreezell() },
     opencode: { start: async lease => this.#startOpenCode(true, lease.isCurrent), stop: async () => this.#stopOpenCode() },
     openclaw: { start: async lease => this.#startOpenClaw(lease.isCurrent), stop: async () => this.#stopManagedOpenClaw() },
   } satisfies Record<AgentKind, AgentLifecycleRegistration>, (kind, phase) => this.#options.log?.(`Agent ${kind} ${phase} failed`));
@@ -753,6 +758,7 @@ export class HostService {
     // not an Agent or launch capability. Unconfigured hosts still have no row.
     if (this.#openClaw || this.#openClawSetupIssue) kinds.push(OPENCLAW_KIND);
     if (this.#hermes?.installed) kinds.push("hermes");
+    if (this.#breezell || this.#breezellIssue) kinds.push("breezell");
     const openCodeReason = this.#opencodeConnection?.starting ? "starting" : this.#opencodeConnection?.status.state === "unavailable" ? this.#opencodeConnection.status.reason : "event_stream_unavailable";
     const clawIssue = this.#openClaw?.issue ?? this.#openClawSetupIssue;
     const openClawReason = this.#openClawStart?.startup.starting ? "starting"
@@ -765,7 +771,7 @@ export class HostService {
       const ready = backend?.isReady() ?? false;
       return { kind, ready, launchable: launchableAgents.includes(kind),
         runtimeCount: runtimes.filter(runtime => backend?.ownsRuntime(runtime.runtimeId)).length,
-        reason: ready ? null : kind === AGY_KIND ? this.#agy?.reason ?? "backend_not_attached" : kind === OPENCLAW_KIND ? openClawReason : kind === OPENCODE_KIND ? openCodeReason
+        reason: ready ? null : kind === "breezell" ? this.#breezellIssue ?? "等待 Breezell 工作区与权限" : kind === AGY_KIND ? this.#agy?.reason ?? "backend_not_attached" : kind === OPENCLAW_KIND ? openClawReason : kind === OPENCODE_KIND ? openCodeReason
           : kind === "hermes" && this.#hermes?.starting ? "starting" : backend === undefined ? "backend_not_attached"
           : isKimiKind(kind) ? this.#kimi[kind]?.reason ?? "backend_not_ready" : "backend_not_ready" };
     }), agents, launchableAgents, codexDesktop: this.#codexDesktopSnapshot(), dshDesktop: this.#dshDesktopSnapshot() });
@@ -887,9 +893,11 @@ export class HostService {
   #providerFactsGeneration = 0;
   #providerFactsClosing = false;
   #serviceClosed = false;
+  #breezell: BreezellBackend | undefined;
+  #breezellIssue: string | undefined;
   #opencodeConnection: OpenCodeServiceConnection | undefined;
   #openCodeBackend: OpenCodeBackend | undefined;
-  readonly #openCodePublishedRuntimes = new Set<string>();
+  readonly #sharedBackendPublishedRuntimes = new Set<string>();
   #unsubscribeOpenCodeStatus: (() => void) | undefined;
   readonly #providerFactsPending = new Set<Promise<void>>();
   #modelLifecycle: HostManagementState["lifecycle"] = "stopped";
@@ -1163,8 +1171,11 @@ export class HostService {
     this.#toolIngestion = new ToolInventoryIngestion(this.#toolInventory);
     const project = (deviceId: string, scope: StateScope, domain: string, value: unknown) => this.#projectHostDomain(deviceId, scope, domain, value);
     this.#agentStateSubscriptions = new AgentStateSubscriptions(agentStateRegistry, (deviceId, message) => this.#sendToDevice(deviceId, message), project);
-    this.#compactState = new CompactStateModel(agentStateRegistry, value => new Map(policyAgentViews(this.#disabledSources).filter(view => view !== 0).map(view =>
-      [view, this.#projectCatalog(view, value)])));
+    // An absent device has not seen this revision. Retain filtered baselines for
+    // current devices within the existing budget, without projecting every feature combination.
+    this.#compactState = new CompactStateModel(agentStateRegistry, value => new Map(
+      [...new Set([...this.#links.keys()].map(id => this.#agentView(id)))].filter(view => view !== 0)
+        .map(view => [view, this.#projectCatalog(view, value)])));
     this.#compactStateSubscriptions = new AgentStateSubscriptions(this.#compactState.registry, (deviceId, message) => this.#sendToDevice(deviceId, message), project);
     for (const codex of [options.codexRuntime, options.codexDesktopRuntime]) {
       if (codex !== undefined) this.#attachCodexBackend(codex);
@@ -1448,6 +1459,59 @@ export class HostService {
     this.#dsh[kind].runtime = dsh;
   }
 
+  async #startBreezell(lease?: AgentLifecycleLease): Promise<void> {
+    const current = () => lease?.isCurrent() ?? true;
+    if (this.#options.breezell === false || process.platform !== "win32" || this.#breezell || !current()) return;
+    const admitted = () => this.#breezell === backend && current() && !this.#providerFactsClosing;
+    const backend = new BreezellBackend({
+      online: runtime => { if (admitted()) this.#registerSharedBackendRuntime(runtime); },
+      offline: (id, reason) => this.#unregisterSharedBackendRuntime(id, reason),
+      event: (id, event) => { if (admitted()) this.#publishRuntimeEvent(id, event); },
+      changed: availability => {
+        if (!admitted()) return;
+        this.#invalidateCatalog();
+        if (availability) this.#broadcastDeviceReady("breezell");
+      },
+    });
+    this.#breezell = backend;
+    this.#backends.push(backend);
+    try {
+      let open: (() => void) | undefined;
+      if (this.#options.breezell === "desktop" && lease) {
+        this.#breezellIssue = "正在准备 Breezell 扩展…";
+        this.refreshHostFacts();
+        open = await prepareBreezellDesktop(this.#stateDir, resolveStateDir(), lease.signal).catch((error: unknown) => {
+          if (lease.signal.aborted) return undefined;
+          this.#breezellIssue = error instanceof BreezellSetupError
+            ? error.message : "无法配置 Breezell 本机扩展，请检查 Host 状态目录或安装包。";
+          this.#stopBreezell();
+          this.#options.log?.(this.#breezellIssue);
+        });
+        if (!admitted()) return;
+        this.#breezellIssue = undefined;
+      }
+      if (!await backend.start(this.#stateDir) || !admitted()) {
+        if (this.#breezell === backend) this.#stopBreezell();
+      } else { open?.(); this.refreshHostFacts(); }
+    } catch {
+      if (this.#breezell === backend) {
+        this.#breezellIssue = "Breezell 本机连接未能启动，请检查状态目录与本机端口。";
+        this.#options.log?.(this.#breezellIssue);
+        this.#stopBreezell();
+      }
+    }
+  }
+
+  #stopBreezell(): void {
+    const backend = this.#breezell;
+    if (!backend) return;
+    this.#breezell = undefined;
+    this.#backends = this.#backends.filter(item => item !== backend);
+    backend.close();
+    this.#invalidateCatalog();
+    if (!this.#providerFactsClosing) this.#broadcastDeviceReady("breezell");
+  }
+
   #startOpenCode(start: boolean, current = (): boolean => true): void {
     if (this.#options.opencodeConnection === false || !current()) return;
     const connection = this.#options.createOpenCodeConnection?.() ?? this.#options.opencodeConnection ?? new OpenCodeServiceConnection();
@@ -1465,8 +1529,8 @@ export class HostService {
     const backend = this.#openCodeBackend = new OpenCodeBackend({
       connection,
       hostId: this.#identity.hostId,
-      onRuntimeOnline: runtime => { if (admitted()) this.#registerOpenCodeRuntime(runtime); },
-      onRuntimeOffline: (runtimeId, reason) => this.#unregisterOpenCodeRuntime(runtimeId, reason),
+      onRuntimeOnline: runtime => { if (admitted()) this.#registerSharedBackendRuntime(runtime); },
+      onRuntimeOffline: (runtimeId, reason) => this.#unregisterSharedBackendRuntime(runtimeId, reason),
       onEvent: (runtimeId, event) => { if (admitted()) this.#publishRuntimeEvent(runtimeId, event); },
       onCatalogChange: () => { if (admitted()) this.#invalidateCatalog(); },
       onAvailabilityChange: () => { if (admitted()) this.#broadcastDeviceReady(OPENCODE_KIND); },
@@ -1486,11 +1550,11 @@ export class HostService {
     await connection?.drainStartup();
   }
 
-  #registerOpenCodeRuntime(runtime: RuntimeMetadata): void {
-    const alreadyPublished = this.#openCodePublishedRuntimes.has(runtime.runtimeId);
+  #registerSharedBackendRuntime(runtime: RuntimeMetadata): void {
+    const alreadyPublished = this.#sharedBackendPublishedRuntimes.has(runtime.runtimeId);
     const displaced = this.#agentFacts.displacedRuntime(runtime.runtimeId, runtime);
     if (displaced) this.#markRuntimeOffline(displaced.runtimeId, "replaced_by_new_runtime");
-    this.#openCodePublishedRuntimes.add(runtime.runtimeId);
+    this.#sharedBackendPublishedRuntimes.add(runtime.runtimeId);
     this.#agentFacts.observe(runtime.runtimeId, { type: "runtime.metadata", metadata: runtime });
     if (!alreadyPublished) this.#notifications.attach(runtime.runtimeId, runtime.sessionId);
     if (alreadyPublished) this.#publishRuntimeEvent(runtime.runtimeId, { type: "runtime.metadata", metadata: runtime });
@@ -1498,8 +1562,8 @@ export class HostService {
     this.refreshHostFacts();
   }
 
-  #unregisterOpenCodeRuntime(runtimeId: string, reason: string): void {
-    if (!this.#openCodePublishedRuntimes.delete(runtimeId) && this.#agentFacts.scopeOf(runtimeId) === undefined) return;
+  #unregisterSharedBackendRuntime(runtimeId: string, reason: string): void {
+    if (!this.#sharedBackendPublishedRuntimes.delete(runtimeId) && this.#agentFacts.scopeOf(runtimeId) === undefined) return;
     this.#notifications.end(runtimeId);
     this.#markRuntimeOffline(runtimeId, reason);
     this.#broadcastDeviceMessage({ type: "runtime.offline", runtimeId, reason });
@@ -1862,6 +1926,7 @@ export class HostService {
       if (this.#agy?.ownsRuntime(runtimeId)) this.#agy.announce(runtimeId);
       if (this.#hermes?.backend?.ownsRuntime(runtimeId)) this.#hermes.backend.announce(runtimeId);
       if (this.#openCodeBackend?.ownsRuntime(runtimeId)) this.#openCodeBackend.announce(runtimeId);
+      if (this.#breezell?.ownsRuntime(runtimeId)) this.#breezell.announce(runtimeId);
     }
     if (request.runtimeId && request.domains?.includes("records")) this.#agentFacts.refreshRecords(request.runtimeId);
     const registry = compact ? this.#compactState.ensure(scope) : this.#agentStateRegistry;
@@ -2134,7 +2199,7 @@ export class HostService {
 
   #launchableAgentsSnapshot(): AgentKind[] {
     // Claude Code runs only in its official TUI: launchable where the Host can open a terminal.
-    const agents = this.#agentsSnapshot().filter(kind => kind !== "claude" || this.#claudeLaunchable);
+    const agents = this.#agentsSnapshot().filter(kind => kind !== "breezell" && (kind !== "claude" || this.#claudeLaunchable));
     if (this.#managedCodexLaunchable.has("codex") && !agents.includes("codex")) agents.push("codex");
     if ((this.#managedPolicy ? this.#managedCodexLaunchable.has("codexDesktop") : this.#options.codexDesktopLaunchable === true) && !agents.includes("codexDesktop")) agents.push("codexDesktop");
     if ((this.#managedPolicy ? this.#managedDshLaunchable.has("dsh") : this.#options.dshLaunchable === true) && !agents.includes("dsh")) agents.push("dsh");
@@ -2272,6 +2337,7 @@ export class HostService {
         DEVICE_FEATURE_OPENCLAW,
         DEVICE_FEATURE_HERMES,
         DEVICE_FEATURE_OPENCODE,
+        ...(process.platform === "win32" && this.#options.breezell !== false ? [DEVICE_FEATURE_BREEZELL] : []),
         ...(this.#options.createAgyRuntime ? [DEVICE_FEATURE_AGY] : []),
         DEVICE_FEATURE_COMPACT_BOOTSTRAP,
         DEVICE_FEATURE_CLAUDE_SEND_NOW,
@@ -2282,7 +2348,7 @@ export class HostService {
         ...(this.#options.providers ? [VOICE_CLEANUP_FEATURE] : []),
       ],
       sessionConfiguration: 1,
-        ...(features && (features.has(DEVICE_FEATURE_AGY) || features.has(DEVICE_FEATURE_OPENCLAW) || features.has(DEVICE_FEATURE_KIMI_CODE) || features.has(DEVICE_FEATURE_KIMI_CODE_DESKTOP) || features.has(RUNTIME_CLOSE_FEATURE) || this.#unifiedCodex(deviceId) || this.#managedPolicy && features.has(AGENT_ENABLEMENT_FEATURE)) ? { deviceFeatures: [...features] } : {}),
+        ...(features && (features.has(DEVICE_FEATURE_BREEZELL) || features.has(DEVICE_FEATURE_AGY) || features.has(DEVICE_FEATURE_OPENCLAW) || features.has(DEVICE_FEATURE_KIMI_CODE) || features.has(DEVICE_FEATURE_KIMI_CODE_DESKTOP) || features.has(RUNTIME_CLOSE_FEATURE) || this.#unifiedCodex(deviceId) || this.#managedPolicy && features.has(AGENT_ENABLEMENT_FEATURE)) ? { deviceFeatures: [...features] } : {}),
     };
   }
 
@@ -2365,6 +2431,13 @@ export class HostService {
       },
       onAuthenticationError: error => this.#options.onRelayAuthenticationError?.(error),
       ...(this.#options.reconnect === undefined ? {} : { reconnect: this.#options.reconnect }),
+      onTransportEvent: event => {
+        this.recordDiagnostic({ scope: "host", agentKind: null, sessionId: null, category: "transport",
+          severity: "warning",
+          message: `Relay transport: ${event.reason}`,
+          detail: { ...(event.code === undefined ? {} : { code: String(event.code) }),
+            ...(event.detail === undefined ? {} : { reason: event.detail }) } });
+      },
       onStateChange: (state) => {
         this.#liveActivities.setConnected(state === "connected");
         if (state === "connected") {
@@ -2483,6 +2556,7 @@ export class HostService {
       void this.#startOpenClaw();
       this.#openCodeBackend?.start();
       void this.#opencodeConnection?.start();
+      void this.#startBreezell();
     }
     // HOST-PREP-05: DeepSeek session discovery (a Web handshake or a Desktop attach) no longer holds the
     // Relay: phones connect first and DeepSeek sessions follow. Recovery for a kind starts only after its
@@ -2715,7 +2789,8 @@ export class HostService {
       const { kind, enabled, expectedRevision, confirmDisable, review } = message;
       if (!this.#managedPolicy.agents.some(row => row.kind === kind)) { this.#rejectAgentFeature(deviceId, { requestId }); return; }
       if (kind === AGY_KIND && !this.#options.createAgyRuntime) { this.#rejectAgentFeature(deviceId, { requestId }); return; }
-      const kindFeature = kind === AGY_KIND ? DEVICE_FEATURE_AGY : kind === KIMI_KIND ? DEVICE_FEATURE_KIMI_CODE : kind === KIMI_DESKTOP_KIND ? DEVICE_FEATURE_KIMI_CODE_DESKTOP : undefined;
+      const kindFeature = kind === AGY_KIND ? DEVICE_FEATURE_AGY : kind === "breezell" ? DEVICE_FEATURE_BREEZELL
+        : kind === KIMI_KIND ? DEVICE_FEATURE_KIMI_CODE : kind === KIMI_DESKTOP_KIND ? DEVICE_FEATURE_KIMI_CODE_DESKTOP : undefined;
       if (kindFeature !== undefined && !features.has(kindFeature)) { this.#rejectAgentFeature(deviceId, { requestId }); return; }
       if (review !== undefined && !scoped) { this.#rejectAgentFeature(deviceId, { requestId }); return; }
       const permitted = () => active() && (kind !== AGY_KIND || !enabled || this.#options.agyCredentialConfigured?.() !== false);
@@ -2833,6 +2908,7 @@ export class HostService {
     // Close publication gates before the first await: pending provider reads can
     // settle while file-change captures and comparisons are being drained.
     this.#providerFactsClosing = true;
+    if (!this.#managedPolicy) this.#stopBreezell();
     const stoppedOpenCode = !this.#managedPolicy ? this.#stopOpenCode() : undefined;
     clearTimeout(this.#catalogRefreshTimer); this.#catalogRefreshTimer = undefined;
     this.#providerFactsGeneration++;
@@ -3097,6 +3173,7 @@ export class HostService {
         !!previous?.has(DEVICE_FEATURE_AGY) !== message.features.includes(DEVICE_FEATURE_AGY));
       this.#deviceFeatures.set(deviceId, new Set(message.features.filter(feature =>
         (feature !== DEVICE_FEATURE_AGY || this.#options.createAgyRuntime !== undefined) &&
+        (feature !== DEVICE_FEATURE_BREEZELL || process.platform === "win32" && this.#options.breezell !== false) &&
         (feature !== DEVICE_FEATURE_KIMI_CODE || this.#kimi[KIMI_KIND] !== undefined || this.#options.createKimiCodeRuntime !== undefined) &&
         (feature !== DEVICE_FEATURE_KIMI_CODE_DESKTOP || this.#kimi[KIMI_DESKTOP_KIND] !== undefined || this.#options.createKimiCodeRuntime !== undefined && this.#options.kimiCodeDesktopSupported === true))));
       const hadClaudeSendNow = previous?.has(DEVICE_FEATURE_CLAUDE_SEND_NOW) ?? false;
@@ -3381,6 +3458,19 @@ export class HostService {
       // Host 常驻，读盘发分片不需要任何 Pi 进程参与。**不再回落到 runtime**——手机发的
       // 就是对 Host 的请求，Host 服务不了就如实回报失败，而不是把它转给某个进程再报
       // runtime_offline（那会把「Host 读不到这个文件」误说成「进程不在线」）。
+      if (command.type === "file.download" && command.workspaceSessionId !== undefined) {
+        const runtime = this.#runtimesSnapshot().find(candidate => candidate.runtimeId === message.runtimeId);
+        const localSession = runtime?.sessionId === command.workspaceSessionId && !message.runtimeId.startsWith("hermes:");
+        const reference = localSession && isAbsolute(command.path) && validMessageFilePathText(command.path)
+          ? this.#messageFileReferences.register(command.path, runtime.cwd, deviceId, message.runtimeId, true) : undefined;
+        if (!reference) {
+          this.#sendToDeviceOn(deviceId, path, { type: "protocol.error", code: "invalid_command", commandId: message.commandId,
+            message: "文件不在当前会话工作区内" });
+          return;
+        }
+        void this.#downloads.offerDownload(deviceId, message.runtimeId, message.commandId, { ...command, path: reference.referenceId });
+        return;
+      }
       void this.#downloads.offerDownload(deviceId, message.runtimeId, message.commandId, command);
       return;
     }
@@ -4403,7 +4493,7 @@ export class HostService {
       for (const backend of this.#backends) {
         if (!backend.isReady() || !allowsAgent(this.#agentView(deviceId), backend.kind)) continue;
         if (resumeKind !== undefined && backend.kind !== resumeKind) continue;
-        if (resumeKind === undefined && (backend.kind === "codexDesktop" || backend.kind === "dshDesktop" || isKimiKind(backend.kind) || backend.kind === OPENCLAW_KIND || backend.kind === "hermes" || backend.kind === OPENCODE_KIND || backend.kind === AGY_KIND)) continue;
+        if (resumeKind === undefined && (backend.kind === "codexDesktop" || backend.kind === "dshDesktop" || isKimiKind(backend.kind) || backend.kind === OPENCLAW_KIND || backend.kind === "hermes" || backend.kind === OPENCODE_KIND || backend.kind === AGY_KIND || backend.kind === "breezell")) continue;
         try {
           const requireCurrent = requireLaunch(backend.kind);
           requireCurrent();

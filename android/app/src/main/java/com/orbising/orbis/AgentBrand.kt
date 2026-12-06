@@ -34,6 +34,7 @@ internal enum class AgentBrand(val title: String, val icon: Int, val darkIcon: I
     OpenClaw("OpenClaw", R.drawable.ic_agent_openclaw),
     Hermes("Hermes Agent", R.drawable.ic_agent_hermes),
     Agy("Antigravity CLI", R.drawable.ic_agent_agy),
+    Breezell("Breezell", R.drawable.ic_agent_breezell),
     OpenCode("OpenCode", R.drawable.ic_agent_opencode, R.drawable.ic_agent_opencode_dark),
 }
 
@@ -65,6 +66,7 @@ internal fun knownAgentBrand(kind: String?): AgentBrand? = when (kind) {
     "hermes" -> AgentBrand.Hermes
     AGY_KIND -> AgentBrand.Agy
     "opencode" -> AgentBrand.OpenCode
+    "breezell" -> AgentBrand.Breezell
     else -> null
 }
 /** Desktop entries are the app window on the computer; "headless" describes only terminal Agents (ADR-0022, ADR-0076). */
@@ -82,6 +84,7 @@ internal fun AgentBrand.accent(): Color = when (this) {
     AgentBrand.Claude -> if (LocalOrbisDarkTheme.current) Color(0xFFF0B48C) else Color(0xFF9A4521)
     AgentBrand.OpenClaw -> if (LocalOrbisDarkTheme.current) Color(0xFFFF8A75) else Color(0xFFA93531)
     AgentBrand.Agy -> if (LocalOrbisDarkTheme.current) Color(0xFF9BC3FF) else Color(0xFF3569BC)
+    AgentBrand.Breezell -> if (LocalOrbisDarkTheme.current) Color(0xFFB1CFFF) else Color(0xFF335C97)
     AgentBrand.OpenCode -> if (LocalOrbisDarkTheme.current) Color(0xFFA99BFF) else Color(0xFF5E4CAD)
 }
 

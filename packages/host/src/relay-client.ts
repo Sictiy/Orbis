@@ -26,6 +26,8 @@ export type HostRelayClientOptions = {
   /** 收到对端（手机）发来的 v2 帧。 */
   onFrame: (envelope: EnvelopeV2) => void;
   onStateChange?: (state: HostRelayState) => void;
+  /** Bounded transport diagnostics. Never include credentials, PSKs or frames. */
+  onTransportEvent?: (event: HostRelayTransportEvent) => void;
   /** Relay 明确回绝了一次转发，例如目标设备不在线、或下载路由已丢失（`transferId` 随附）。 */
   onProtocolError?: (code: string, message: string, transferId?: string, targetDeviceId?: string) => void;
   /** Authentication refusals include reconnects, separately from forwarding errors. */
@@ -35,6 +37,12 @@ export type HostRelayClientOptions = {
   maxReconnectDelayMs?: number;
   /** 空闲心跳间隔（协议层 ping）。默认 30s；设 0 关闭。 */
   heartbeatIntervalMs?: number;
+};
+
+export type HostRelayTransportEvent = {
+  reason: "closed" | "heartbeat_timeout" | "error";
+  code?: number;
+  detail?: string;
 };
 
 const INITIAL_RECONNECT_DELAY_MS = 1_000;
@@ -228,10 +236,19 @@ export class HostRelayClient {
         if (this.#socket === socket && !isBinary) this.#handleMessage(raw);
       });
       socket.on("error", (error: unknown) => {
-        if (this.#socket === socket) { pending.reject(error); socket.terminate(); }
+        if (this.#socket === socket) {
+          this.#options.onTransportEvent?.({ reason: "error" });
+          pending.reject(error);
+          socket.terminate();
+        }
       });
       socket.on("pong", () => { if (this.#socket === socket) this.#awaitingPong = false; });
-      socket.on("close", () => {
+      socket.on("close", (code, reason) => {
+        if (this.#socket === socket) this.#options.onTransportEvent?.({
+          reason: "closed",
+          code,
+          ...(reason.length ? { detail: reason.toString("utf8").slice(0, 256) } : {}),
+        });
         pending.reject(new Error("Relay 连接在就绪前关闭"));
         if (this.#socket !== socket) return;
         this.#socket = undefined;
@@ -325,6 +342,7 @@ export class HostRelayClient {
     this.#heartbeatTimer = setInterval(() => {
       if (this.#socket !== socket || socket.readyState !== WebSocket.OPEN) return;
       if (this.#awaitingPong) {
+        this.#options.onTransportEvent?.({ reason: "heartbeat_timeout" });
         socket.terminate();
         return;
       }

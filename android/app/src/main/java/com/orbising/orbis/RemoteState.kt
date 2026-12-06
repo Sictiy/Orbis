@@ -906,7 +906,7 @@ internal fun RuntimeSummary.carryingComposerStatus(previous: RuntimeSummary?): R
         permissionManagement = sameSession?.permissionManagement,
         steerSupported = steerSupported ?: sameSession?.steerSupported,
         // This reserved Host route establishes OpenClaw identity before the model read.
-        agentKind = sameSession?.agentKind ?: agentKind.takeIf { it == "openclaw" && runtimeId.startsWith("openclaw:") || it == AGY_KIND && runtimeId.startsWith("$AGY_KIND:") },
+        agentKind = sameSession?.agentKind ?: agentKind.takeIf { it == "openclaw" && runtimeId.startsWith("openclaw:") || it == AGY_KIND && runtimeId.startsWith("$AGY_KIND:") || it == "breezell" && runtimeId.startsWith("breezell:") },
         domainAvailability = sameSession?.domainAvailability.orEmpty(),
     )
 }
@@ -3955,5 +3955,6 @@ internal fun RuntimeSummary.withNamespacedAgentKind(): RuntimeSummary = when {
     agentKind != null -> this
     runtimeId.startsWith("openclaw:") -> copy(agentKind = "openclaw")
     runtimeId.startsWith("$AGY_KIND:") -> copy(agentKind = AGY_KIND)
+    runtimeId.startsWith("breezell:") -> copy(agentKind = "breezell")
     else -> this
 }

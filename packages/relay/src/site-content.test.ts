@@ -21,13 +21,13 @@ function featuredAgents() {
 describe("public website content", () => {
   it("keeps the website agent carousel aligned with the current Host catalog", () => {
     const agents = featuredAgents();
-    const websiteNameByKind: Record<keyof typeof agentEnablementCatalog, string> = {
+    const websiteNameByKind: Record<keyof typeof agentEnablementCatalog, string | null> = {
       codex: "Codex", codexDesktop: "Codex Desktop", claude: "Claude Code", dsh: "DeepSeek",
       dshDesktop: "DeepSeek", pi: "Pi", kimiCode: "Kimi Code", kimiCodeDesktop: "Kimi Code",
       opencode: "OpenCode", agy: "Antigravity", agyDesktop: "Antigravity", hermes: "Hermes", openclaw: "OpenClaw",
     };
     const activeCatalogNames = [...new Set((Object.keys(agentEnablementCatalog) as Array<keyof typeof agentEnablementCatalog>)
-      .map(kind => websiteNameByKind[kind]))].sort();
+      .flatMap(kind => websiteNameByKind[kind] ?? []))].sort();
     expect(agents.filter(agent => !agent.preview).map(agent => agent.name).sort()).toEqual(activeCatalogNames);
     expect(agents.filter(agent => agent.preview).map(agent => agent.name)).toEqual(["Oh My Pi"]);
 

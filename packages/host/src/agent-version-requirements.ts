@@ -25,6 +25,7 @@ export const agentVersionRequirements = {
   opencode: { kind: "minimum", version: OPENCODE_MIN_VERSION },
   hermes: { kind: "reference", version: "0.22.5" }, // ADR-0087: local Gateway command baseline.
   openclaw: { kind: "localLaunchMinimum", version: OPENCLAW_LAUNCH_VERSION }, // Existing Gateways negotiate protocol and capabilities.
+  breezell: { kind: "unknown" },
   agy: { kind: "minimum", version: AGY_VERSION }, // Reported in the ACP handshake.
   agyDesktop: { kind: "unknown" }, // ADR-0121: platform-dependent Antigravity Desktop app and Sidecar/Hooks plugin.
 } as const satisfies Record<AgentKind, AgentVersionRequirement>;

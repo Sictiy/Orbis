@@ -57,8 +57,8 @@ export class DeviceMessageRendering {
     const resolve = (path: string) => options.rich || bot ? this.#files.register(path, options.cwd, deviceId, runtimeId) : undefined;
     const project = (value: ChatMessage, streaming = false): ChatMessage => {
       const registered = new Map<string, string>();
-      const register = (path: string) => {
-        const file = resolve(path);
+      const register = (path: string, workspaceOnly = false) => {
+        const file = resolve(path, workspaceOnly);
         if (file) registered.set(file.referenceId, file.key);
         return file;
       };

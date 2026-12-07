@@ -22,5 +22,5 @@ export const linuxCliEligible = {
 } as const satisfies Record<AgentKind, boolean>;
 
 export function cliExposesAgent(platform: NodeJS.Platform, kind: AgentKind, agyAllowed: boolean): boolean {
-  return (platform !== "linux" || linuxCliEligible[kind]) && (kind !== "agy" || agyAllowed);
+  return (kind !== "breezell" || platform === "win32") && (platform !== "linux" || linuxCliEligible[kind]) && (kind !== "agy" || agyAllowed);
 }

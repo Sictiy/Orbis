@@ -4422,6 +4422,15 @@ ApplicationWindow {
                                             visible: hasContent
                                             Layout.fillWidth: true; spacing: 12
                                             Heading { text: "接入" }
+                                            Hint {
+                                                visible: window.detailKind === "breezell"
+                                                Layout.fillWidth: true
+                                                text: window.backendFor("breezell")?.ready === true
+                                                    ? "Breezell 工作区已接入。可在 Gateway 会话目录继续对话。"
+                                                    : window.detailPowered
+                                                        ? (window.backendFor("breezell")?.reason || "请打开并登录 Breezell，首次连接时按编辑器提示授权。")
+                                                        : "启用后自动安装扩展，接入全部已打开的本地 Breezell 工作区。"
+                                            }
                                             // HOST-DESKTOP-STATUS-01: keep desktop-agent state and its reason on the Agent page, not diagnostics.
                                             RowLayout {
                                                 objectName: "codexDesktopIntegrationStatusRow"

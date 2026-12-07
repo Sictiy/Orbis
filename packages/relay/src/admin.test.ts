@@ -11,11 +11,29 @@ import { PROTOCOL_VERSION } from "@orbis/protocol";
 import { RelayAdmin } from "./admin.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
+const forbiddenFetchPorts = new Set([
+  1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77,
+  79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123,
+  135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530,
+  531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995,
+  1719, 1720, 1723, 2049, 3659, 4045, 5060, 5061, 6000, 6566, 6665, 6666,
+  6667, 6668, 6669, 6697, 10080,
+]);
+
 describe("Relay web console", () => {
   let relay: RelayServer | undefined;
   const sockets: WebSocket[] = [];
 
   afterEach(async () => { for (const socket of sockets.splice(0)) socket.terminate(); await relay?.close(); relay = undefined; });
+
+  async function fetchableRelay(options: Parameters<typeof createRelayServer>[0] = {}): Promise<RelayServer> {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const candidate = await createRelayServer(options);
+      if (!forbiddenFetchPorts.has(Number(new URL(candidate.url).port))) return candidate;
+      await candidate.close();
+    }
+    throw new Error("Could not allocate a fetch-compatible Relay test port");
+  }
 
   async function authenticate(path: string, message: unknown): Promise<{ socket: WebSocket; message: Record<string, unknown> }> {
     const socket = new WebSocket(`${relay!.url}${path}`); sockets.push(socket);
@@ -30,7 +48,7 @@ describe("Relay web console", () => {
   }
 
   it("serves the Orbis site and protects the admin overview behind a session", async () => {
-    relay = await createRelayServer({ port: 0, adminToken: "admin-secret", buildCommit: "test-commit" });
+    relay = await fetchableRelay({ port: 0, adminToken: "admin-secret", buildCommit: "test-commit" });
     const base = relay.url.replace("ws://", "http://");
     const site = await fetch(`${base}/`);
     expect(site.status).toBe(200);
@@ -60,7 +78,7 @@ describe("Relay web console", () => {
   });
 
   it("does not accept admin login without a same-origin request", async () => {
-    relay = await createRelayServer({ port: 0, adminToken: "admin-secret" });
+    relay = await fetchableRelay({ port: 0, adminToken: "admin-secret" });
     const base = relay.url.replace("ws://", "http://");
     const response = await fetch(`${base}/v1/admin/login`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: "admin-secret" }),
@@ -69,7 +87,7 @@ describe("Relay web console", () => {
   });
 
   it("rejects a Host token, foreign origins, missing CSRF and excessive login guesses", async () => {
-    relay = await createRelayServer({ adminToken: "admin-secret" });
+    relay = await fetchableRelay({ adminToken: "admin-secret" });
     const base = relay.url.replace("ws:", "http:");
     expect((await fetch(`${base}/v1/admin/overview`, { headers: { authorization: "Bearer admin-secret" } })).status).toBe(401);
     const headers = await login(base);
@@ -84,7 +102,7 @@ describe("Relay web console", () => {
     const stateFile = join(await testDirectory(join(tmpdir(), "orbis-policy-")), "relay.json");
     const registration = await RegistrationAuthority.create({ stateFile: `${stateFile}.registration.json` });
     const options = { stateFile, registration, adminToken: "admin-secret" };
-    relay = await createRelayServer(options);
+    relay = await fetchableRelay(options);
     let base = relay.url.replace("ws:", "http:");
     let headers = await login(base);
     const activation = { hostId: "direct-host-one" };
@@ -108,7 +126,7 @@ describe("Relay web console", () => {
     const overview = await (await fetch(`${base}/v1/admin/overview`, { headers })).json() as { registration: { hosts: number; verifiedHosts: number }; audit: Array<{ action: string }> };
     expect(overview.registration).toMatchObject({ hosts: 1, verifiedHosts: 0 });
     expect(overview.audit[0]?.action).toBe("registration.email_verification");
-    await relay.close(); relay = await createRelayServer(options);
+    await relay.close(); relay = await fetchableRelay(options);
     base = relay.url.replace("ws:", "http:"); headers = await login(base);
     expect(await (await fetch(`${base}/v1/registration/status`)).json()).toMatchObject({ enabled: false, qqEmailVerificationRequired: true });
     expect((await authenticate("/v1/runtime", { type: "runtime.authenticate", role: "host", protocolVersion: PROTOCOL_VERSION, credential: issued.credential, runtime: { runtimeId: activation.hostId, name: "Direct Host", cwd: "/", status: "idle" } })).message.type).toBe("runtime.ready");
@@ -134,7 +152,7 @@ describe("Relay web console", () => {
     const challenge = await registration.requestCode(body, "test");
     const activated = await registration.activate({ ...body, ...challenge, code });
     const options = { stateFile, registration, adminToken: "admin-secret", runtimeCredentials: ["legacy-secret"], deviceCredentials: [{ deviceId: "phone-1", credential: "phone-secret", name: '<img src=x onerror=alert(1)>', hostId: body.hostId }] };
-    relay = await createRelayServer(options);
+    relay = await fetchableRelay(options);
     let base = relay.url.replace("ws:", "http:"); let headers = await login(base);
     const hostMessage = { type: "runtime.authenticate", role: "host", protocolVersion: PROTOCOL_VERSION, credential: activated.credential, runtime: { runtimeId: body.hostId, name: "My Host", cwd: "PRIVATE_DIRECTORY", status: "idle" } };
     const host = await authenticate("/v1/runtime", hostMessage);
@@ -149,7 +167,7 @@ describe("Relay web console", () => {
     expect((await authenticate("/v1/device", { type: "device.authenticate", protocolVersion: PROTOCOL_VERSION, credential: "phone-secret" })).message.code).toBe("host_disabled");
     expect((await fetch(`${base}/v1/pairing-codes`, { method: "POST", headers: { authorization: `Bearer ${activated.credential}` } })).status).toBe(403);
     for (const socket of sockets.splice(0)) socket.terminate();
-    await relay.close(); relay = await createRelayServer(options);
+    await relay.close(); relay = await fetchableRelay(options);
     base = relay.url.replace("ws:", "http:"); headers = await login(base);
     expect((await authenticate("/v1/runtime", hostMessage)).message.code).toBe("host_disabled");
     expect((await fetch(`${base}/v1/admin/hosts/${body.hostId}`, { method: "POST", headers, body: JSON.stringify({ disabled: false }) })).status).toBe(204);
@@ -169,7 +187,7 @@ describe("Relay web console", () => {
     let options = { stateFile, registration, adminToken: "admin-secret", deviceCredentials: [
       { deviceId: "phone-1", credential: "phone-secret", name: "My Phone", hostId },
     ] };
-    relay = await createRelayServer(options);
+    relay = await fetchableRelay(options);
     let base = relay.url.replace("ws:", "http:");
     let headers = await login(base);
     await fetch(`${base}/v1/admin/registration`, { method: "POST", headers, body: JSON.stringify({ qqEmailVerificationRequired: false }) });
@@ -197,7 +215,7 @@ describe("Relay web console", () => {
     await relay.close();
     registration = await RegistrationAuthority.create({ stateFile: registrationFile });
     options = { ...options, registration };
-    relay = await createRelayServer(options);
+    relay = await fetchableRelay(options);
     base = relay.url.replace("ws:", "http:"); headers = await login(base);
     expect(registration.hasHost(hostId)).toBe(true);
     expect(registration.listHosts()).toContainEqual(expect.objectContaining({ hostId, activationResetAt: expect.any(Number) }));
@@ -223,7 +241,7 @@ describe("Relay web console", () => {
     const body = { hostId: "verified-computer", email: "owner@qq.com" };
     const challenge = await registration.requestCode(body, "test");
     const issued = await registration.activate({ ...body, ...challenge, code });
-    relay = await createRelayServer({ registration, adminToken: "admin-secret" });
+    relay = await fetchableRelay({ registration, adminToken: "admin-secret" });
     const base = relay.url.replace("ws:", "http:"), headers = await login(base);
     await fetch(`${base}/v1/admin/registration`, { method: "POST", headers, body: JSON.stringify({ qqEmailVerificationRequired: false }) });
     const conflict = await fetch(`${base}/v1/registration/activate`, { method: "POST", body: JSON.stringify({ hostId: body.hostId }) });
@@ -234,7 +252,7 @@ describe("Relay web console", () => {
 
   it("revokes a device using the protected browser route and prevents reconnection", async () => {
     const stateFile = join(await testDirectory(join(tmpdir(), "orbis-revoke-")), "state.json");
-    relay = await createRelayServer({ stateFile, adminToken: "admin-secret", deviceCredentials: [{ deviceId: "phone-1", credential: "phone-secret", name: "My Phone" }] });
+    relay = await fetchableRelay({ stateFile, adminToken: "admin-secret", deviceCredentials: [{ deviceId: "phone-1", credential: "phone-secret", name: "My Phone" }] });
     const base = relay.url.replace("ws:", "http:"); const headers = await login(base);
     const device = await authenticate("/v1/device", { type: "device.authenticate", protocolVersion: PROTOCOL_VERSION, credential: "phone-secret" });
     const closed = once(device.socket, "close");
@@ -287,7 +305,7 @@ describe("Relay web console", () => {
     const androidMetadata = { version: "0.1.63", versionCode: 64, sha256: "b".repeat(64) };
     await writeFile(androidMetadataPath, JSON.stringify({ ...androidMetadata, universalSha256: "2".repeat(64) }));
     await writeFile(join(directory, "secret.env"), "never served");
-    relay = await createRelayServer({ downloadsDir: directory, androidDownloadsDir: androidDirectory });
+    relay = await fetchableRelay({ downloadsDir: directory, androidDownloadsDir: androidDirectory });
     const base = relay.url.replace("ws:", "http:");
     const site = await fetch(base);
     expect(site.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");

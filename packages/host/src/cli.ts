@@ -68,6 +68,7 @@ const USAGE = `orbis —— 电脑侧的 Host 进程
   --codex                        host 子命令：首次沿用 Codex 终端接入；开启时预启动终端后端
   --dsh                          host 子命令：首次沿用 DeepSeek 接入；开启时预启动 Web 后端
   --kimi-code                    host 子命令：首次启用 Kimi Code 接入，按需启动本机服务
+  --breezell                     host 子命令：在 Windows 启用已配置的 Breezell 本机接入
   --sessions-root <路径>         host 子命令：只扫这个目录下的 Pi 会话（隔离测试台用它，
                                  免得把真实会话列进来；默认 ~/.pi/agent/sessions）
   --print-payload                pair 子命令：把配对载荷按一行 JSON 打到 stdout（不给二维码），
@@ -121,7 +122,7 @@ async function main(): Promise<void> {
       await runPair(stateDir, parsed.values["print-payload"] === true);
       return;
     case "host":
-      await runHost(stateDir, parsed.values.codex === true, parsed.values.dsh === true, parsed.values["sessions-root"], parsed.values["kimi-code"] === true);
+      await runHost(stateDir, parsed.values.codex === true, parsed.values.dsh === true, parsed.values["sessions-root"], parsed.values["kimi-code"] === true, parsed.values.breezell === true);
       return;
     case "devices":
       await runDevices(rest[0], rest[1], stateDir);
@@ -141,11 +142,12 @@ async function runHost(
   codexEnabled: boolean,
   dshEnabled: boolean,
   sessionsRoot: string | undefined,
-  kimiCodeFlag = false,
+  kimiCodeFlag: boolean,
+  breezellFlag: boolean,
 ): Promise<void> {
   const shutdown = waitForSignal();
   try {
-    await runHostUntilShutdown(stateDirOption, codexEnabled, dshEnabled, sessionsRoot, kimiCodeFlag, shutdown.promise);
+    await runHostUntilShutdown(stateDirOption, codexEnabled, dshEnabled, sessionsRoot, kimiCodeFlag, breezellFlag, shutdown.promise);
   } finally {
     shutdown.dispose();
   }
@@ -157,9 +159,11 @@ async function runHostUntilShutdown(
   dshEnabled: boolean,
   sessionsRoot: string | undefined,
   kimiCodeFlag: boolean,
+  breezellFlag: boolean,
   shutdown: Promise<void>,
 ): Promise<void> {
   const stateDir = resolveStateDir(stateDirOption);
+  if (breezellFlag && process.platform !== "win32") throw new Error("Breezell 预览接入目前需要 Windows");
   const profile = hostCliProfile(process.platform);
   const config = await loadHostConfig({ stateDir });
 

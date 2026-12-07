@@ -9,6 +9,7 @@ type Obj = Record<string, unknown>;
 const object = (value: unknown): Obj | undefined => value && typeof value === "object" && !Array.isArray(value) ? value as Obj : undefined;
 
 /** Each distinct hidden-kind set is one directory/cursor projection. */
+export const BREEZELL_PREFIX = "breezell:";
 const negotiatedAgents = [
   [KIMI_KIND, DEVICE_FEATURE_KIMI_CODE], [KIMI_DESKTOP_KIND, DEVICE_FEATURE_KIMI_CODE_DESKTOP], [DSH_DESKTOP_KIND, DEVICE_FEATURE_DSH_DESKTOP], ["openclaw", DEVICE_FEATURE_OPENCLAW], ["hermes", DEVICE_FEATURE_HERMES], [OPENCODE_KIND, DEVICE_FEATURE_OPENCODE], ["agy", DEVICE_FEATURE_AGY], [AGY_DESKTOP_KIND, DEVICE_FEATURE_AGY_DESKTOP],
 ] as const;

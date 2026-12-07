@@ -23,16 +23,16 @@ export class MessageFileReferences {
   readonly #key = randomBytes(32);
   readonly #paths = new Map<string, { path: string; deviceId: string; cwd?: string; site?: string }>();
 
-  register(path: string, cwd: string | undefined, deviceId: string, runtimeId: string): { referenceId: string; key: string } | undefined {
+  register(path: string, cwd: string | undefined, deviceId: string, runtimeId: string, workspaceOnly = false): { referenceId: string; key: string } | undefined {
     // Never reinterpret a foreign absolute path or a Windows device/UNC path as a relative file.
     if (/^[\\/]{2}/u.test(path) || path.startsWith("\\") || (process.platform !== "win32" && /^[a-z]:/iu.test(path)) ||
         (process.platform === "win32" && (path.includes(":") && !/^[a-z]:[\\/][^:]*$/iu.test(path) || path.startsWith("/")))) return undefined;
     const absolute = process.platform === "win32" ? win32.isAbsolute(path) : isAbsolute(path);
-    if (!absolute && (!cwd || !isAbsolute(cwd))) return undefined;
+    if ((!absolute || workspaceOnly) && (!cwd || !isAbsolute(cwd))) return undefined;
     const target = absolute ? resolve(path) : resolve(cwd!, path);
-    if (!absolute && !inside(cwd!, target)) return undefined;
+    if ((!absolute || workspaceOnly) && !inside(cwd!, target)) return undefined;
     const key = process.platform === "win32" ? target.toLowerCase() : target;
-    const root = absolute ? undefined : cwd;
+    const root = absolute && !workspaceOnly ? undefined : cwd;
     // FILE-PREVIEW-03: a page cited inside the session workspace may load workspace files, never the cwd's parents.
     const site = cwd !== undefined && isAbsolute(cwd) && inside(cwd, target) ? cwd : undefined;
     const referenceId = MESSAGE_FILE_PREFIX + createHmac("sha256", this.#key).update(JSON.stringify([deviceId, runtimeId, root ?? null, key])).digest("hex");

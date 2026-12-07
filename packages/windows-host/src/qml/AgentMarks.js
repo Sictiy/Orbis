@@ -3,6 +3,7 @@
 // Agent identity marks shared with the mobile apps. See THIRD-PARTY-NOTICES.md.
 // Existing monochrome marks take their theme tone; multicolor artwork keeps its own ink.
 var marks = {
+    breezell: { viewBox: "0 0 24 24", tinted: true, paths: [{ rule: "evenodd", d: "M6 3h6.2C15.8 3 18 4.7 18 7.5c0 1.7-.8 2.9-2.2 3.7 1.9.7 3.2 2.1 3.2 4.3 0 3.4-2.6 5.5-6.6 5.5H6V3zM9 6v4h3.2c1.7 0 2.8-.7 2.8-2s-1.1-2-2.8-2H9zm0 7v5h3.4c2.2 0 3.6-.9 3.6-2.5S14.6 13 12.4 13H9z" }] },
     agy: { viewBox: "0 0 24 24", tinted: true, paths: [{ rule: "nonzero", d: "M12 1.5 14.9 9.1 22.5 12 14.9 14.9 12 22.5 9.1 14.9 1.5 12 9.1 9.1Z" }] },
     pi: {
         viewBox: "0 0 470 470",

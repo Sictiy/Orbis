@@ -27,7 +27,9 @@ describe("KIMI-06 negotiated device projections", () => {
     const registry = new AgentStateRegistry();
     const facts = new HostStateFacts({ registry });
     const projection = (view: (typeof agentViews)[number], value: unknown) => facts.hiddenCatalog(value as Record<string, unknown>, hiddenKinds(view));
-    const compact = new CompactStateModel(registry, value => new Map(agentViews.filter(view => view !== 0).map(view => [view, projection(view, value)])));
+    const connectedViews = [0, deviceAgentView(), deviceAgentView(new Set(["agent.breezell"])),
+      deviceAgentView(new Set(["agent.kimiCode", "agent.hermes"]))];
+    const compact = new CompactStateModel(registry, value => new Map(connectedViews.filter(view => view !== 0).map(view => [view, projection(view, value)])));
     compact.ensure(scope);
     const all = Array.from({ length: 120 }, (_, index) => row(index));
     const commit = (sessions: AgentSessionSummary[]) => facts.catalog({ totalSessions: sessions.length, truncated: false, sessions,
@@ -57,12 +59,13 @@ describe("KIMI-06 negotiated device projections", () => {
       expect(collected).toEqual(visible);
     }
     commit(all.slice(1));
-    for (const view of agentViews) {
+    for (const view of connectedViews) {
       const retained = compact.catalogBaseline(known.modelEpoch, known.revision, view)!;
       expect(retained.value).toMatchObject({ totalSessions: all.filter(item => allowsAgent(view, item.agentKind)).length });
       const cursor = (retained.value as HostCatalogState).nextCursor;
       expect(facts.catalogRange({ cursor }, hiddenKinds(view)).error).toBe("snapshot_changed");
     }
+    expect(compact.catalogBaseline(known.modelEpoch, known.revision, deviceAgentView(new Set(["agent.opencode"])))).toBeUndefined();
     compact.close();
   });
 

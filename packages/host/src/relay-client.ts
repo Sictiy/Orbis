@@ -38,6 +38,12 @@ export type HostRelayClientOptions = {
   heartbeatIntervalMs?: number;
 };
 
+export type HostRelayTransportEvent = {
+  reason: "closed" | "heartbeat_timeout" | "error";
+  code?: number;
+  detail?: string;
+};
+
 const INITIAL_RECONNECT_DELAY_MS = 1_000;
 const DEFAULT_MAX_RECONNECT_DELAY_MS = 30_000;
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 30_000;

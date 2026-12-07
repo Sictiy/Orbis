@@ -2,8 +2,8 @@
   "name": "orbis-breezell",
   "publisher": "orbis-local",
   "displayName": "Orbis for Breezell",
-  "description": "Continue an open Breezell workspace from a paired Orbis device.",
-  "version": "0.2.0",
+  "description": "Continue Breezell conversations from a paired Orbis device.",
+  "version": "0.4.0",
   "license": "MIT",
   "private": true,
   "engines": { "vscode": "^1.90.0" },
@@ -11,7 +11,7 @@
   "main": "./extension.cjs",
   "files": ["extension.cjs", "README.md"],
   "activationEvents": ["onStartupFinished", "onUri"],
-  "breezell": { "apiVersion": 1, "permissions": ["chat.read", "chat.send", "chat.events", "models.select"] },
+  "breezell": { "apiVersion": 1, "permissions": ["chat.read", "chat.send", "chat.events", "models.select", "chat.approve"] },
   "contributes": {
     "commands": [{ "command": "orbisBreezell.connect", "title": "Orbis: Connect this Breezell workspace" }],
     "configuration": {

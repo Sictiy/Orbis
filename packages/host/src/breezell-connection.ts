@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { readFile, realpath } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { readFile, realpath, stat } from "node:fs/promises";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
 import { SessionLiveTurnSchema } from "@orbis/protocol";
@@ -13,11 +13,34 @@ const summary = z.strictObject({ id: nativeId, title: z.string().max(256), creat
 export const breezellCatalog = z.array(summary).max(200);
 export const breezellModels = z.array(z.strictObject({ provider: z.string().min(1).max(128), model: z.string().min(1).max(256),
   name: z.string().min(1).max(256).optional(), current: z.boolean() })).max(500);
+export const breezellMode = z.enum(["normal", "agent", "plan"]);
+const breezellTokenUse = z.strictObject({ inputTokens: z.number().int().nonnegative().optional(), outputTokens: z.number().int().nonnegative().optional(),
+  cacheReadTokens: z.number().int().nonnegative().optional(), cacheWriteTokens: z.number().int().nonnegative().optional() });
+const breezellMemory = z.strictObject({ id: z.string().max(256), summary: z.string().max(4_000), detail: z.string().max(12_000).optional(),
+  priority: z.string().max(64).optional(), source: z.enum(["resident", "relevant"]).optional() });
+const breezellMemoryUse = z.strictObject({ resident: z.number().int().nonnegative(), relevant: z.number().int().nonnegative(),
+  complete: z.boolean(), inThisConversation: z.boolean() });
+const breezellMessage = z.discriminatedUnion("kind", [
+  z.strictObject({ index: timestamp, kind: z.literal("user"), text: z.string().max(100_000), time: timestamp.optional(), clientMessageId: nativeId.optional(),
+    attachments: z.array(z.string().max(4096)).max(10).optional(), recalledMemories: z.array(breezellMemory).max(64).optional(),
+    memoryUse: breezellMemoryUse.optional(), automatedBy: z.strictObject({ id: z.string().max(256), name: z.string().max(256) }).optional() }),
+  z.strictObject({ index: timestamp, kind: z.literal("assistant"), text: z.string().max(100_000), time: timestamp.optional(),
+    reasoning: z.string().max(100_000).optional(), usage: breezellTokenUse.optional() }),
+  z.strictObject({ index: timestamp, kind: z.literal("tool"), time: timestamp.optional(), id: nativeId, name: z.string().min(1).max(256),
+    status: z.enum(["invalid", "awaitingApproval", "running", "done", "failed", "rejected"]), params: z.record(z.string(), z.unknown()),
+    result: z.string().max(20_000), resultLength: z.number().int().nonnegative(), mcpServer: z.string().max(256).optional(),
+    plugin: z.strictObject({ id: z.string().max(256), name: z.string().max(256) }).optional() }),
+  z.strictObject({ index: timestamp, kind: z.literal("error"), text: z.string().max(100_000), time: timestamp.optional() }),
+]);
+const breezellConversationUsage = breezellTokenUse.extend({ replies: z.number().int().nonnegative(), repliesWithoutUsage: z.number().int().nonnegative() });
 export const breezellConversation = summary.extend({
-  messages: z.array(z.strictObject({ index: timestamp, kind: z.enum(["user", "assistant", "error"]),
-    text: z.string().max(100_000), time: timestamp.optional(), clientMessageId: nativeId.optional() })).max(250),
-  streaming: z.string().max(100_000).optional(),
+  features: z.strictObject({ workspaceMessages: z.boolean(), show: z.boolean() }).optional(),
+  messages: z.array(breezellMessage).max(250),
+  streaming: z.union([z.string().max(100_000), z.strictObject({ text: z.string().max(100_000).optional(),
+    reasoning: z.string().max(100_000).optional(), tool: z.string().max(256).optional() })]).optional(),
   turn: SessionLiveTurnSchema.optional(),
+  usage: breezellConversationUsage.optional(),
+  pendingApproval: z.strictObject({ id: nativeId, name: z.string().min(1).max(256), params: z.string().max(4_000).optional() }).optional(),
 });
 export type BreezellConversation = z.infer<typeof breezellConversation>;
 const hexKey = z.string().regex(/^[a-f0-9]{64}$/u);
@@ -39,6 +62,25 @@ const requestTimeout = 6_000;
 
 export class BreezellConnectionError extends Error {}
 
+export async function breezellAttachments(workspace: string, attachments: readonly string[]): Promise<string[]> {
+  if (attachments.length > 10) throw new BreezellConnectionError("attachment_invalid");
+  const root = await realpath(workspace);
+  return Promise.all(attachments.map(async path => {
+    try {
+      if (!isAbsolute(path)) throw new Error();
+      const target = await realpath(path);
+      const fromRoot = relative(root, target);
+      if (!fromRoot || fromRoot === ".." || fromRoot.startsWith(`..${sep}`) || isAbsolute(fromRoot) || !/\.(?:png|jpe?g|gif|webp)$/iu.test(target))
+        throw new Error();
+      const file = await stat(target);
+      if (!file.isFile() || !file.size || file.size > 10 * 1024 * 1024) throw new Error();
+      return target;
+    } catch {
+      throw new BreezellConnectionError("attachment_invalid");
+    }
+  }));
+}
+
 export class BreezellPeer {
   readonly #requests = new Map<string, (error: Error | undefined, value?: unknown) => void>();
   constructor(readonly socket: WebSocket, readonly cwd: string, readonly workspace: string, changed: (id: string) => void, disconnected: () => void) {
@@ -58,11 +100,16 @@ export class BreezellPeer {
     });
   }
 
-  request<T>(method: "list" | "read" | "send" | "stop" | "models", schema: z.ZodType<T>, params: object = {}): Promise<T> {
+  read(conversationId: string): Promise<BreezellConversation> {
+    return this.request("read", breezellConversation, { conversationId, detailVersion: 2 });
+  }
+
+  request<T>(method: "list" | "read" | "send" | "stop" | "models" | "approve" | "reject" | "show", schema: z.ZodType<T>, params: object = {}): Promise<T> {
     if (this.socket.readyState !== WebSocket.OPEN || this.#requests.size >= 32) return Promise.reject(new BreezellConnectionError("unavailable"));
     const id = randomUUID();
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => this.#requests.get(id)?.(new BreezellConnectionError("timeout")), requestTimeout);
+      const timeout = method === "approve" || method === "reject" ? 120_000 : requestTimeout;
+      const timer = setTimeout(() => this.#requests.get(id)?.(new BreezellConnectionError("timeout")), timeout);
       this.#requests.set(id, (error, value) => {
         clearTimeout(timer);
         this.#requests.delete(id);

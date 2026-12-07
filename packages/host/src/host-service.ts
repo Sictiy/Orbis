@@ -1464,6 +1464,7 @@ export class HostService {
     if (this.#options.breezell === false || process.platform !== "win32" || this.#breezell || !current()) return;
     const admitted = () => this.#breezell === backend && current() && !this.#providerFactsClosing;
     const backend = new BreezellBackend({
+      hostId: this.#identity.hostId,
       online: runtime => { if (admitted()) this.#registerSharedBackendRuntime(runtime); },
       offline: (id, reason) => this.#unregisterSharedBackendRuntime(id, reason),
       event: (id, event) => { if (admitted()) this.#publishRuntimeEvent(id, event); },

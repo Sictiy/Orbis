@@ -57,6 +57,11 @@ function activate(context) {
   };
   const permissionStates = () => Promise.all(permissions.map(permission => api.permissionState(permission)));
   const allowed = async () => (await permissionStates()).every(state => state === 'granted');
+  async function optionalPermission(permission) {
+    const state = await api.permissionState(permission);
+    if (state !== 'ask') return state === 'granted';
+    return api.requestPermission(permission);
+  }
   const emit = (connection, message) => {
     if (socket === connection && connection.readyState === WebSocket.OPEN) connection.send(JSON.stringify(message));
   };
@@ -75,7 +80,7 @@ function activate(context) {
     try { request = JSON.parse(event.data); } catch { return; }
     if (typeof request?.id !== 'string' || request.id.length > 256) return;
     const { method, id, conversationId } = request;
-    if (!['list', 'read', 'send', 'stop', 'models'].includes(method)) return;
+    if (!['list', 'read', 'send', 'stop', 'models', 'approve', 'reject', 'show'].includes(method)) return;
     if (!['list', 'models'].includes(method) && (typeof conversationId !== 'string' || !conversationId || conversationId.length > 256)) return;
     const failure = code => emit(connection, { type: 'failure', id, code });
     try {
@@ -86,39 +91,119 @@ function activate(context) {
       if (method === 'list') {
         value = (await chat.listConversations()).filter(row => !row.subagent).slice(0, 200).map(summary);
       } else if (method === 'models') {
-        if (await api.permissionState('models.select') !== 'granted') { failure('BreezellPermissionDenied'); return; }
+        if (!await optionalPermission('models.select')) {
+          failure('BreezellPermissionDenied'); return;
+        }
+        if (socket !== connection) return;
         value = await api.models.list();
       } else {
         const conversation = await chat.getConversation(conversationId);
         if (conversation?.id !== conversationId || conversation.subagent) { failure('BreezellInvalidRequest'); return; }
         if (socket !== connection) return;
         if (method === 'read') {
+          const detailed = request.detailVersion === 2;
           const messages = [];
-          let budget = 450_000;
+          const budget = { remaining: 450_000 };
+          const take = (value, limit) => {
+            const text = String(value ?? '').slice(0, Math.min(limit, budget.remaining));
+            budget.remaining -= text.length;
+            return text;
+          };
           for (const row of conversation.messages.slice(-250).reverse()) {
-            if (!['user', 'assistant', 'error'].includes(row.kind)) continue;
-            const text = String(row.text ?? '').slice(0, Math.min(100_000, budget));
-            budget -= text.length;
-            const entry = { index: row.index, kind: row.kind, text };
+            if (!['user', 'assistant', 'tool', 'error'].includes(row.kind)) continue;
+            if (!detailed && row.kind === 'tool') continue;
+            const entry = { index: row.index, kind: row.kind };
             if (Number.isSafeInteger(row.time) && row.time >= 0) entry.time = row.time;
-            const receipt = receipts.get(JSON.stringify([conversationId, row.index]));
-            if (row.kind === 'user' && receipt?.text === row.text && receipt.time === row.time) entry.clientMessageId = receipt.messageId;
+            if (row.kind === 'tool') {
+              entry.id = String(row.id ?? '').slice(0, 256);
+              entry.name = String(row.name ?? 'tool').slice(0, 256);
+              entry.status = row.status;
+              entry.params = {};
+              for (const key of ['command', 'path', 'file_path', 'pattern']) {
+                if (typeof row.params?.[key] === 'string') entry.params[key] = take(row.params[key], 4_000);
+              }
+              entry.resultLength = Number.isSafeInteger(row.resultLength) && row.resultLength >= 0 ? row.resultLength : String(row.result ?? '').length;
+              entry.result = take(row.result, 20_000);
+              if (typeof row.mcpServer === 'string') entry.mcpServer = row.mcpServer.slice(0, 256);
+              if (row.plugin && typeof row.plugin.id === 'string' && typeof row.plugin.name === 'string')
+                entry.plugin = { id: row.plugin.id.slice(0, 256), name: row.plugin.name.slice(0, 256) };
+            } else {
+              entry.text = take(row.text, 100_000);
+              if (detailed && row.kind === 'assistant') {
+                if (typeof row.reasoning === 'string') entry.reasoning = take(row.reasoning, 100_000);
+                if (row.usage && typeof row.usage === 'object') entry.usage = row.usage;
+              } else if (row.kind === 'user') {
+                const receipt = receipts.get(JSON.stringify([conversationId, row.index]));
+                if (receipt?.text === row.text && receipt.time === row.time) entry.clientMessageId = receipt.messageId;
+                if (detailed && Array.isArray(row.attachments)) entry.attachments = row.attachments.slice(0, 10).map(path => take(path, 4096));
+                if (detailed && Array.isArray(row.recalledMemories)) entry.recalledMemories = row.recalledMemories.slice(0, 64).map(memory => ({
+                  id: take(memory.id, 256), summary: take(memory.summary, 4_000),
+                  ...(typeof memory.detail === 'string' ? { detail: take(memory.detail, 12_000) } : {}),
+                  ...(typeof memory.priority === 'string' ? { priority: memory.priority.slice(0, 64) } : {}),
+                  ...(memory.source === 'resident' || memory.source === 'relevant' ? { source: memory.source } : {}),
+                }));
+                if (detailed && row.memoryUse && typeof row.memoryUse === 'object') entry.memoryUse = row.memoryUse;
+                if (detailed && row.automatedBy && typeof row.automatedBy.id === 'string' && typeof row.automatedBy.name === 'string')
+                  entry.automatedBy = { id: row.automatedBy.id.slice(0, 256), name: row.automatedBy.name.slice(0, 256) };
+              }
+            }
             messages.push(entry);
-            if (budget === 0) break;
+            if (budget.remaining === 0) break;
           }
-          value = { ...summary(conversation), messages: messages.reverse(), streaming: conversation.streaming?.text?.slice(0, 100_000),
-            turn: turns.get(conversationId) };
+          const pendingApprovals = conversation.messages.filter(row => row.kind === 'tool' && row.status === 'awaitingApproval' &&
+            typeof row.id === 'string' && typeof row.name === 'string');
+          let params;
+          if (pendingApprovals.length === 1 && pendingApprovals[0].params !== undefined) {
+            try { params = JSON.stringify(pendingApprovals[0].params)?.slice(0, 4000); }
+            catch { params = '工具参数无法显示'; }
+          }
+          const pendingApproval = pendingApprovals.length === 1 ? { id: pendingApprovals[0].id,
+            name: pendingApprovals[0].name, ...(params === undefined ? {} : { params }) } : undefined;
+          value = { ...summary(conversation), messages: messages.reverse(), turn: turns.get(conversationId),
+            ...(!detailed ? { streaming: conversation.streaming?.text?.slice(0, 100_000) } : {
+              features: { workspaceMessages: true, show: typeof chat.show === 'function' },
+            ...(typeof conversation.streaming === 'string' ? { streaming: take(conversation.streaming, 100_000) } : conversation.streaming ? {
+              streaming: { ...(typeof conversation.streaming.text === 'string' ? { text: take(conversation.streaming.text, 100_000) } : {}),
+                ...(typeof conversation.streaming.reasoning === 'string' ? { reasoning: take(conversation.streaming.reasoning, 100_000) } : {}),
+                ...(typeof conversation.streaming.tool === 'string' ? { tool: conversation.streaming.tool.slice(0, 256) } : {}) },
+            } : {}),
+            ...(conversation.usage ? { usage: conversation.usage } : {}),
+            ...(pendingApproval && typeof chat.approve === 'function' && typeof chat.reject === 'function' ? { pendingApproval } : {}) }) };
         } else if (method === 'stop') {
           await chat.stop(conversationId);
+          value = true;
+        } else if (method === 'show') {
+          if (typeof chat.show !== 'function') { failure('BreezellInvalidRequest'); return; }
+          await chat.show(conversationId);
+          value = true;
+        } else if (method === 'approve' || method === 'reject') {
+          if (typeof chat[method] !== 'function') { failure('BreezellInvalidRequest'); return; }
+          if (!await optionalPermission('chat.approve')) {
+            failure('BreezellPermissionDenied'); return;
+          }
+          // A desktop user can resolve the original tool call while the permission dialog is open.
+          const latest = await chat.getConversation(conversationId);
+          if (socket !== connection) return;
+          const pending = latest?.messages.filter(row => row.kind === 'tool' && row.status === 'awaitingApproval');
+          if (latest?.id !== conversationId || latest.subagent || latest.activity !== 'awaitingApproval' || pending?.length !== 1 ||
+              pending[0].id !== request.toolCallId) { failure('BreezellInvalidRequest'); return; }
+          await chat[method](conversationId);
           value = true;
         } else {
           const { text, messageId } = request;
           if (typeof text !== 'string' || !text.trim() || text.length > 100_000) { failure('BreezellInvalidRequest'); return; }
+          const attachments = request.attachments;
+          if (attachments !== undefined && (!Array.isArray(attachments) || attachments.length > 10 ||
+              attachments.some(path => typeof path !== 'string' || path.length > 4096 || !isAbsolute(path)))) {
+            failure('BreezellInvalidRequest'); return;
+          }
           const model = request.model;
           if (model !== undefined && (typeof model?.provider !== 'string' || typeof model?.model !== 'string')) {
             failure('BreezellInvalidRequest'); return;
           }
-          const result = await chat.send(text, { conversationId, ...(model ? { model } : {}) });
+          const mode = request.mode;
+          if (mode !== undefined && !['normal', 'agent', 'plan'].includes(mode)) { failure('BreezellInvalidRequest'); return; }
+          const result = await chat.send(text, { conversationId, ...(model ? { model } : {}), ...(mode ? { mode } : {}), ...(attachments?.length ? { attachments } : {}) });
           value = result.conversationId;
           if (value === conversationId && typeof messageId === 'string' && messageId.length > 0 && messageId.length <= 256) {
             const after = await Promise.resolve(chat.getConversation(conversationId)).catch(() => undefined);
@@ -225,7 +310,11 @@ function activate(context) {
     chat.onDidChangeConversation(change => changed(change.conversationId)),
     chat.onDidStartTurn(turn => observeTurn(turn, false)),
     chat.onDidFinishTurn(turn => observeTurn(turn, true)),
-    api.onDidChangePermissions(() => { close(); void connect(); }),
+    api.onDidChangePermissions(async () => {
+      // Granting the optional permission must not drop the request that opened its dialog.
+      if (!await allowed().catch(() => false)) close();
+      void connect();
+    }),
     api.account.onDidChangeSignIn(() => { receipts.clear(); turns.clear(); close(); void connect(); }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => { receipts.clear(); turns.clear(); close(); void connect(); }),
     vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('orbisBreezell')) { close(); void connect(); } }),

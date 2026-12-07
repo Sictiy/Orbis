@@ -1,0 +1,29 @@
+{
+  "name": "orbis-breezell",
+  "publisher": "orbis-local",
+  "displayName": "Orbis for Breezell",
+  "description": "Continue Breezell conversations from a paired Orbis device.",
+  "version": "0.4.0",
+  "license": "MIT",
+  "private": true,
+  "engines": { "vscode": "^1.90.0" },
+  "extensionKind": ["ui"],
+  "main": "./extension.cjs",
+  "files": ["extension.cjs", "README.md"],
+  "activationEvents": ["onStartupFinished", "onUri"],
+  "breezell": { "apiVersion": 1, "permissions": ["chat.read", "chat.send", "chat.events", "models.select", "chat.approve"] },
+  "contributes": {
+    "commands": [{ "command": "orbisBreezell.connect", "title": "Orbis: Connect this Breezell workspace" }],
+    "configuration": {
+      "title": "Orbis for Breezell",
+      "properties": {
+        "orbisBreezell.bridgeFile": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "Absolute path to breezell-bridge.json. An empty value uses ~/.orbis/breezell-bridge.json."
+        }
+      }
+    }
+  }
+}

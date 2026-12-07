@@ -37,6 +37,7 @@ it("prints only the pairing JSON to stdout and cancels the timer on success", as
   await vi.advanceTimersByTimeAsync(0);
   expect(vi.getTimerCount()).toBe(1);
   onPaired(device);
+  await vi.advanceTimersByTimeAsync(5_000);
   await expect(pairing).resolves.toBe("paired");
   expect(service.stop).toHaveBeenCalledTimes(1);
   expect(vi.getTimerCount()).toBe(0);

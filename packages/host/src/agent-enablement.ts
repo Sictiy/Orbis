@@ -16,6 +16,7 @@ export const agentEnablementCatalog = {
   kimiCodeDesktop: { label: "Kimi Code Desktop" },
   opencode: { label: "OpenCode" },
   agy: { label: "Antigravity CLI" },
+  breezell: { label: "Breezell" },
   hermes: { label: "Hermes Agent" },
   openclaw: { label: "OpenClaw" },
 } as const satisfies Record<AgentKind, { label: string }>;

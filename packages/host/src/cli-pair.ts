@@ -1,6 +1,13 @@
 import { encodePairingQrText, type DeviceRecord } from "@orbis/e2e";
 import type { HostService } from "./host-service.js";
 
+/**
+ * A Gateway confirms the pair before opening its first encrypted connection.
+ * Keep the temporary pairing Host on Relay long enough for that connection,
+ * then let the caller replace it with the durable Host.
+ */
+const gatewayHandoffMs = 5_000;
+
 export async function runPairingWindow(
   service: Pick<HostService, "start" | "openPairingWindow" | "stop">,
   paired: Promise<DeviceRecord>,
@@ -32,6 +39,17 @@ export async function runPairingWindow(
     });
     const cancelled = shutdown?.then(() => null);
     device = await Promise.race(cancelled ? [paired, expiry, cancelled] : [paired, expiry]);
+    if (device !== undefined && device !== null) {
+      await Promise.race([
+        new Promise<void>(resolve => {
+          const handoff = setTimeout(resolve, gatewayHandoffMs);
+          // The pairing process must remain the active Relay Host until Gateway's
+          // encrypted handshake finishes. Unref would let CLI exit during the gap.
+          void handoff;
+        }),
+        shutdown ?? new Promise<void>(() => {}),
+      ]);
+    }
   } finally {
     clearTimeout(timer);
     await service.stop();

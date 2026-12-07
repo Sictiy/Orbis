@@ -39,6 +39,32 @@ const expectHandshakeFailure = async (response: object, expected: RegExp, expect
 };
 
 describe("Host Relay handshake errors", () => {
+  it("reports a bounded close reason without exposing Relay frames", async () => {
+    const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+    await once(server, "listening");
+    const port = (server.address() as AddressInfo).port;
+    server.on("connection", socket => {
+      socket.once("message", () => socket.close(1001, "maintenance"));
+    });
+    const events: Array<{ code?: number; detail?: string; reason: string }> = [];
+    const client = new HostRelayClient({
+      relayUrl: `ws://127.0.0.1:${port}`,
+      credential: "secret-that-must-not-appear",
+      runtime: { runtimeId: "host-1", name: "Host", cwd: "/", status: "idle" },
+      onFrame: () => undefined,
+      onTransportEvent: event => events.push(event),
+      reconnect: false,
+    });
+    try {
+      await expect(client.start()).rejects.toThrow("Relay 连接在就绪前关闭");
+      expect(events).toContainEqual({ reason: "closed", code: 1001, detail: "maintenance" });
+      expect(JSON.stringify(events)).not.toContain("secret-that-must-not-appear");
+    } finally {
+      await client.stop();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
+
   it("prompts an update when Relay sends the dedicated version error", async () => {
     await expectHandshakeFailure({
       type: "protocol.error",

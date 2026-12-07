@@ -11,7 +11,7 @@
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { createServer, connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -88,6 +88,7 @@ import { ActivationError, type SessionSpawner } from "./spawner.js";
 import { ProviderManager } from "./provider-manager.js";
 import { SessionConfigurationStore } from "./session-configuration-store.js";
 import { AgentEnablementController, AgentEnablementStore } from "./agent-enablement.js";
+import { BreezellBackend } from "./breezell-backend.js";
 import { AGENT_ENABLEMENT_FEATURE } from "@orbis/protocol";
 import { OpenCodeServiceConnection, type OpenCodeClient } from "./opencode-service-connection.js";
 import { OpenClawBackend, type OpenClawConnection } from "./openclaw-backend.js";
@@ -1565,6 +1566,55 @@ describe("host end-to-end over relay", () => {
     } finally { second.device.close(); }
   });
 
+  it.skipIf(process.platform !== "win32")("exposes Breezell solely to an opted-in device and routes resume and text through Host", async () => {
+    stateDir = await mkdtemp(join(tmpdir(), "orbis-breezell-e2e-"));
+    relay = await startRelay(stateDir);
+    const sessionId = "breezell:" + "a".repeat(64);
+    const cwd = stateDir;
+    const metadata = { runtimeId: sessionId, sessionId, cwd, name: "Breezell fixture", status: "idle" as const, sessionGraphSync: true };
+    let started = false;
+    vi.spyOn(BreezellBackend.prototype, "start").mockImplementation(async function (this: BreezellBackend) {
+      started = true;
+      this.options.changed(true);
+      return true;
+    });
+    vi.spyOn(BreezellBackend.prototype, "isReady").mockImplementation(() => started);
+    vi.spyOn(BreezellBackend.prototype, "catalog").mockImplementation(async archived => archived ? [] : [{
+      agentKind: "breezell", sessionId, cwd, hostname: "fixture", name: metadata.name, createdAt: 1, modifiedAt: 2, messageCount: 1,
+    }]);
+    const activate = vi.spyOn(BreezellBackend.prototype, "activate").mockImplementation(async function (this: BreezellBackend) {
+      this.options.online(metadata);
+      return { sessionId, spawnMode: "headless" };
+    });
+    const dispatch = vi.spyOn(BreezellBackend.prototype, "dispatchCommand").mockImplementation(function (this: BreezellBackend, id, commandId) {
+      this.options.event(id, { type: "command.result", commandId, ok: true, status: "success" });
+      return "handled";
+    });
+    const enablement = new AgentEnablementController(new AgentEnablementStore(stateDir, async () => ({ breezell: true })), () => {});
+    host = await HostService.create({ relayUrl: relay.url, ...relayBusinessHostOptions(relay.url), credential: "runtime-secret",
+      adminToken: "owner-secret", stateDir, reconnect: false, lan: false, agentEnablement: enablement });
+    await host.start();
+    const paired = await pairDevice({ relay, host });
+    device = paired.device;
+    await device.openChannel("relay", paired.pskRoot, host.hostId, host.hostId);
+    expect((await readMatching(device, row => row.type === "device.ready")).agents).not.toContain("breezell");
+    const send = (message: object) => device!.sendData(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, ...message }));
+    const resume = (requestId: string) => send({ type: "session.activate", requestId,
+      target: { type: "resume", sessionId } });
+    resume("without-feature");
+    expect(await device.receiveReply("without-feature")).toMatchObject({ code: "agent_feature_required" });
+    expect(activate).not.toHaveBeenCalled();
+    send({ type: "device.features", features: ["agent.breezell"] });
+    const ready = await readMatching(device, row => row.type === "device.ready" && (row.agents as string[]).includes("breezell"));
+    expect(ready.launchableAgents).not.toContain("breezell");
+    resume("with-feature");
+    expect(await readMatching(device, row => row.requestId === "with-feature")).toMatchObject({ type: "session.activated", sessionId, agentKind: "breezell" });
+    device.sendCommand(sessionId, "breezell-send", { type: "user_message", text: "Phone continuation" });
+    expect(await readMatching(device, row => (row.event as RuntimeEvent | undefined)?.type === "command.result"))
+      .toMatchObject({ runtimeId: sessionId, event: { commandId: "breezell-send", ok: true } });
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith(sessionId, "breezell-send", { type: "user_message", text: "Phone continuation" });
+  });
+
   it("privately pages Pi tool inventories and details through two real authenticated encrypted devices", async () => {
     stateDir = await mkdtemp(join(tmpdir(), "orbis-private-tools-")); relay = await startRelay(stateDir);
     host = await HostService.create({ relayUrl: relay.url, ...relayBusinessHostOptions(relay.url), credential: "runtime-secret", adminToken: "owner-secret", stateDir,
@@ -2057,6 +2107,26 @@ describe("host end-to-end over relay", () => {
     if (!("payload" in data)) throw new Error("preview chunk missing");
     expect(data.channel).toEqual("bulk");
     expect(Buffer.from(decodeArtifactChunkFrame(data.payload).data).toString()).toEqual(text);
+
+    const model = join(cwd, "reports", "model.3mf");
+    await writeFile(model, text);
+    const outside = join(stateDir, "outside");
+    await mkdir(outside);
+    await writeFile(join(outside, "model.3mf"), text);
+    await symlink(outside, join(cwd, "linked"), process.platform === "win32" ? "junction" : "dir");
+    device.sendCommand("pi-output-fixture", "scoped-file", { type: "file.download", path: model, workspaceSessionId: "output-session" });
+    const offer = await readMatching(device, msg => (msg.event as RuntimeEvent | undefined)?.type === "artifact.started");
+    expect(offer).toMatchObject({ event: { commandId: "scoped-file", artifact: { fileName: "model.3mf", size: text.length } } });
+    for (const [commandId, path, workspaceSessionId] of [
+      ["wrong-session", model, "other-session"], ["outside", join(outside, "model.3mf"), "output-session"],
+    ] as const) {
+      device.sendCommand("pi-output-fixture", commandId, { type: "file.download", path, workspaceSessionId });
+      await expect(readMatching(device, msg => msg.commandId === commandId)).rejects.toThrow(
+        `"code":"invalid_command","commandId":"${commandId}"`);
+    }
+    device.sendCommand("pi-output-fixture", "linked-outside", { type: "file.download", path: join(cwd, "linked", "model.3mf"), workspaceSessionId: "output-session" });
+    await expect(readMatching(device, msg => (msg.event as { commandId?: string } | undefined)?.commandId === "linked-outside"))
+      .resolves.toMatchObject({ event: { type: "command.result", ok: false } });
   }, 15_000);
 
   // FILE-PREVIEW-02/03 / SC116, SC118, SC122, SC126: exercise actual E2E envelopes and the existing receiver-driven path.
@@ -4740,6 +4810,7 @@ describe("Codex 虚拟 runtime 接线（spec §7.4 的 M4 验收）", () => {
       "agent.openclaw",
       "agent.hermes",
       "agent.opencode",
+      ...(process.platform === "win32" ? ["agent.breezell"] : []),
       "state.compact-bootstrap.v1",
       "claude.send-now.v1",
       RUNTIME_CLOSE_FEATURE,

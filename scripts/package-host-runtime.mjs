@@ -93,6 +93,18 @@ for (const candidate of npmCandidates) {
   try { await access(join(candidate, "bin", "npm-cli.js")); npmRoot = candidate; break; } catch { /* try the next installation layout */ }
 }
 if (!npmRoot) throw new Error("Cannot locate npm next to the pinned Node installation");
+if (windows) {
+  const source = join(root, "packages", "breezell-extension");
+  const target = join(output, "packages", "breezell-extension");
+  await mkdir(target, { recursive: true });
+  await cp(join(source, "package.json"), join(target, "package.json"));
+  execFileSync(process.execPath, [join(npmRoot, "bin", "npm-cli.js"), "exec", "--yes", "--package=@vscode/vsce@4.1.1", "--",
+    "vsce", "package", "--no-dependencies", "--allow-missing-repository", "--skip-license", "--out", join(target, "orbis-breezell.vsix")],
+  { cwd: source, stdio: "inherit" });
+  const manifest = JSON.parse(await readFile(join(source, "package.json"), "utf8"));
+  inventory.push({ name: `orbis-local.${manifest.name}`, version: manifest.version, license: manifest.license,
+    path: "packages/breezell-extension/orbis-breezell.vsix" });
+}
 await cp(npmRoot, join(output, "node", "node_modules", "npm"), { recursive: true, dereference: true });
 // npm lifecycle scripts may invoke npm/npx themselves; keep those launchers next to the pinned Node.
 for (const launcher of windows ? ["npm.cmd", "npx.cmd", "npm", "npx"] : []) {

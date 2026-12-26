@@ -30,7 +30,8 @@
 :root[data-ob$="dark"] .agent-pick img[src$="/lobe-hermesagent.svg"] { filter: invert(1); }
 .agent-pick img[src$="/omp-icon.svg"] { background: #16171b; padding: 3px; border-radius: 22%; }
 .cinema-site :is(.eyebrow,.card-heading small,.card-prompt,.card-tool,.card-composer,.preview-label,.agent-availability,.orbit-navigation p,.playback.subtle,.scroll-cue,.demo-disclaimer,.download-kind,.platform-select,.version-tag,.checksum-link,.download-card>small,.registration-status,.site-footer>p,.site-footer>div) { font-size: 12px; line-height: 18px; font-weight: 400; }
-.cinema-site :is(.card-heading h2,.agent-face>h2,.download-heading h3) { font: 600 15px/24px var(--font-sans); }
+.cinema-site :is(.card-heading h2,.agent-face>h2) { font: 600 15px/24px var(--font-sans); }
+.cinema-site .download-heading h2 { font: 600 20px/28px var(--font-sans); }
 .cinema-site :is(.brand,.agent-current,.agent-face.is-preview h2,.outro-tagline) { font: 600 20px/28px var(--font-sans); }
 .cinema-site .site-header nav { font-size: 13px; }
 .cinema-site .hero-heading h1 { font: 600 28px/34px var(--font-sans); letter-spacing: 0; }
@@ -110,7 +111,7 @@
 .appearance-menu>summary::-webkit-details-marker { display: none; }
 .appearance-menu[open]>summary { box-shadow: var(--inset-sm); color: var(--accent); }
 .appearance-popover { position: absolute; right: 0; top: 56px; z-index: var(--z-menu); width: 296px; padding: 16px; border-radius: var(--radius-lg); background: var(--surface-base); box-shadow: var(--raised-lg); animation: appearance-enter var(--dur-panel) var(--ease-out); }
-.appearance-popover h2 { font: 600 20px/28px var(--font-sans); margin-bottom: 16px; }
+.appearance-title { font: 600 20px/28px var(--font-sans); margin: 0 0 16px; }
 .appearance-previews { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .appearance-option { padding: 8px; border-radius: var(--radius-sm); background: var(--surface-lift); color: var(--ink-muted); display: grid; gap: 8px; font-size: 13px; }
 .appearance-option[aria-pressed=true] { background: var(--surface-base); color: var(--accent); font-weight: 600; box-shadow: var(--inset-sm); }

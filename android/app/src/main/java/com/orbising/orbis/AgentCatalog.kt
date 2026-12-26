@@ -9,16 +9,16 @@ internal object AgentCatalog {
         val mark: String,
     )
 
-    val wireAgentKinds: List<String> = listOf("pi", "codex", "codexDesktop", "dsh", "claude", "dshDesktop", "hermes", "kimiCode", "kimiCodeDesktop", "openclaw", "opencode", "agy", "agyDesktop")
-    val enablementOrder: List<String> = listOf("codex", "codexDesktop", "claude", "dsh", "dshDesktop", "pi", "kimiCode", "kimiCodeDesktop", "opencode", "agy", "agyDesktop", "hermes", "openclaw")
+    val wireAgentKinds: List<String> = listOf("pi", "codex", "codexDesktop", "dsh", "claude", "dshDesktop", "hermes", "kimiCode", "kimiCodeDesktop", "openclaw", "opencode", "agy", "agyDesktop", "breezell")
+    val enablementOrder: List<String> = listOf("codex", "codexDesktop", "claude", "dsh", "dshDesktop", "pi", "kimiCode", "kimiCodeDesktop", "opencode", "agy", "agyDesktop", "hermes", "openclaw", "breezell")
     val dialProviderGroups: List<String> = listOf("codex", "claude", "dsh", "pi", "agy")
-    val draftFamilyOrder: List<String> = listOf("codex", "claude", "dsh", "pi", "kimiCode", "openclaw", "hermes", "agy", "opencode")
-    val draftFallbackOrder: List<String> = listOf("codex", "codexDesktop", "claude", "dsh", "dshDesktop", "pi", "openclaw", "kimiCode", "kimiCodeDesktop", "hermes", "opencode", "agy", "agyDesktop")
-    val draftUnadvertisedFallbackOrder: List<String> = listOf("codex", "codexDesktop", "claude", "dsh", "dshDesktop", "pi", "openclaw", "kimiCode", "kimiCodeDesktop", "hermes")
-    val drawerFilterOrder: List<String> = listOf("pi", "codex", "codexDesktop", "dsh", "dshDesktop", "claude", "openclaw", "kimiCode", "kimiCodeDesktop", "hermes", "opencode", "agy", "agyDesktop")
+    val draftFamilyOrder: List<String> = listOf("codex", "claude", "dsh", "pi", "kimiCode", "openclaw", "hermes", "agy", "opencode", "breezell")
+    val draftFallbackOrder: List<String> = listOf("codex", "codexDesktop", "claude", "dsh", "dshDesktop", "pi", "openclaw", "kimiCode", "kimiCodeDesktop", "hermes", "opencode", "agy", "agyDesktop", "breezell")
+    val draftUnadvertisedFallbackOrder: List<String> = listOf("codex", "codexDesktop", "claude", "dsh", "dshDesktop", "pi", "openclaw", "kimiCode", "kimiCodeDesktop", "hermes", "breezell")
+    val drawerFilterOrder: List<String> = listOf("pi", "codex", "codexDesktop", "dsh", "dshDesktop", "claude", "openclaw", "kimiCode", "kimiCodeDesktop", "hermes", "opencode", "agy", "agyDesktop", "breezell")
     val sharedRemoteViewKinds: Set<String> = setOf("hermes", "kimiCode", "openclaw", "opencode", "agyDesktop")
     val viewOnlyCloseKinds: Set<String> = setOf("codexDesktop", "hermes", "kimiCode", "openclaw", "opencode", "agyDesktop")
-    val ownsComputerWindowKinds: Set<String> = setOf("codexDesktop", "dshDesktop", "kimiCodeDesktop", "agyDesktop")
+    val ownsComputerWindowKinds: Set<String> = setOf("codexDesktop", "dshDesktop", "kimiCodeDesktop", "agyDesktop", "breezell")
     val liveActivityV1WireAgentKinds: Set<String> = setOf("pi", "codex", "codexDesktop", "claude", "dsh", "dshDesktop")
     val liveActivityAgentKinds: Set<String> = setOf("pi", "codex", "codexDesktop", "claude", "dsh", "dshDesktop", "opencode")
 
@@ -52,7 +52,7 @@ internal object AgentCatalog {
         "dsh", "dshDesktop" -> "deepseek"
         "claude" -> "claude"
         "kimiCode", "kimiCodeDesktop" -> "kimi"
-        "openclaw" -> "openclaw"
+        "openclaw", "breezell" -> "openclaw"
         "hermes" -> "hermes"
         "agy", "agyDesktop" -> "agy"
         "opencode" -> "opencode"
@@ -115,6 +115,7 @@ internal object AgentCatalog {
         "opencode" -> "OpenCode"
         "agy" -> "Antigravity"
         "agyDesktop" -> "Antigravity Desktop"
+        "breezell" -> "Breezell"
         "kimi" -> "Kimi Code"
         else -> kind
     }
@@ -133,6 +134,7 @@ internal object AgentCatalog {
         "opencode" -> "OpenCode"
         "agy" -> "Antigravity CLI"
         "agyDesktop" -> "Antigravity"
+        "breezell" -> "Breezell"
         else -> null
     }
 
@@ -150,6 +152,7 @@ internal object AgentCatalog {
         "opencode" -> "OpenCode"
         "agy" -> "Antigravity CLI"
         "agyDesktop" -> "Antigravity Desktop"
+        "breezell" -> "Breezell"
         else -> null
     }
 
@@ -167,6 +170,7 @@ internal object AgentCatalog {
         "opencode" -> "OpenCode"
         "agy" -> "Antigravity CLI"
         "agyDesktop" -> "Antigravity Desktop"
+        "breezell" -> "Breezell"
         else -> null
     }
 
@@ -199,6 +203,7 @@ internal object AgentCatalog {
         "dsh" -> listOf("dsh", "dshDesktop")
         "kimiCode" -> listOf("kimiCode", "kimiCodeDesktop")
         "agy" -> listOf("agy", "agyDesktop")
+        "breezell" -> listOf("breezell")
         else -> listOf(family)
     }
 
@@ -220,7 +225,7 @@ internal object AgentCatalog {
         "pi" -> "将请求退出电脑上的 Pi 会话；不能确认所有后台任务都会停止。"
         "codex" -> "将尝试关闭电脑上的 Codex 终端；不能确认所有后台任务都会停止。"
         "codexDesktop", "hermes", "kimiCode", "openclaw", "opencode", "agyDesktop" -> "只退出手机视图，不会停止电脑端的工作。"
-        "dsh", "dshDesktop" -> "关闭会尝试停止当前回合；不能确认所有后台任务都会停止。"
+        "dsh", "dshDesktop", "breezell" -> "关闭会尝试停止当前回合；不能确认所有后台任务都会停止。"
         "claude" -> "将结束电脑上的 Claude Code 进程；不能确认所有后台任务都会停止。"
         else -> "关闭可能中断电脑端的工作；不能确认所有后台任务都会停止。"
     }
@@ -235,6 +240,7 @@ internal object AgentCatalog {
             runtimeId.startsWith("agy-desktop:") -> "agyDesktop"
             runtimeId.startsWith("dsh-desktop:") -> "dshDesktop"
             runtimeId.startsWith("kimi-code:") -> "kimiCode"
+            runtimeId.startsWith("breezell:") -> "breezell"
             runtimeId.startsWith("openclaw:") -> "openclaw"
             runtimeId.startsWith("opencode:") -> "opencode"
             runtimeId.startsWith("claude:") -> "claude"

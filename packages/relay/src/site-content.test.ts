@@ -25,6 +25,7 @@ describe("public website content", () => {
       codex: "Codex", codexDesktop: "Codex Desktop", claude: "Claude Code", dsh: "DeepSeek",
       dshDesktop: "DeepSeek", pi: "Pi", kimiCode: "Kimi Code", kimiCodeDesktop: "Kimi Code",
       opencode: "OpenCode", agy: "Antigravity", agyDesktop: "Antigravity", hermes: "Hermes", openclaw: "OpenClaw",
+      breezell: null,
     };
     const activeCatalogNames = [...new Set((Object.keys(agentEnablementCatalog) as Array<keyof typeof agentEnablementCatalog>)
       .flatMap(kind => websiteNameByKind[kind] ?? []))].sort();

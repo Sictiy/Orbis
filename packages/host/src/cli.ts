@@ -99,6 +99,7 @@ async function main(): Promise<void> {
       codex: { type: "boolean" },
       dsh: { type: "boolean" },
       "kimi-code": { type: "boolean" },
+      breezell: { type: "boolean" },
       version: { type: "boolean", short: "v" },
       help: { type: "boolean", short: "h" },
     },

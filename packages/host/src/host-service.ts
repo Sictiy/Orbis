@@ -98,6 +98,7 @@ import {
   DEVICE_FEATURE_KIMI_CODE_DESKTOP,
   DEVICE_FEATURE_OPENCLAW,
   DEVICE_FEATURE_HERMES,
+  DEVICE_FEATURE_BREEZELL,
   DEVICE_FEATURE_COMPACT_BOOTSTRAP,
   DEVICE_FEATURE_CLAUDE_SEND_NOW,
   RUNTIME_CLOSE_FEATURE,
@@ -178,7 +179,6 @@ import { AgentStateSubscriptions } from "./agent-state-subscriptions.js";
 import { clipTranscriptText } from "./bot-transcript.js";
 import { AgentConversationState } from "./agent-conversation-state.js";
 import { DeviceMessageRendering } from "./device-message-rendering.js";
-import { MessageFileReferences } from "./message-file-references.js";
 import { ImageThumbnailService } from "./image-thumbnail.js";
 import { DeviceViewFacts } from "./device-view-facts.js";
 import { RuntimeCommandLifecycle } from "./runtime-command-lifecycle.js";
@@ -214,6 +214,7 @@ import { OpenCodeServiceConnection, type OpenCodeServiceStatus } from "./opencod
 import { BreezellBackend } from "./breezell-backend.js";
 import { BreezellSetupError, prepareBreezellDesktop } from "./breezell-setup.js";
 import { OpenCodeBackend } from "./opencode-backend.js";
+import { MessageFileReferences, validMessageFilePathText } from "./message-file-references.js";
 import type { DshRuntime } from "./dsh-runtime.js";
 import { AGY_DESKTOP_KIND, DSH_DESKTOP_KIND, OPENCODE_KIND, OPENCODE_RUNTIME_PREFIX, policyAgentViews, allowsAgent, allowsAgentIdentity, allowsAgentRequest, allowsRuntime, applyDeviceViewEpoch, deviceAgentView,
   hiddenKinds, negotiatedAgentFeature, projectAgentMessage, projectBackendDomain, type AgentView } from "./device-agent-visibility.js";
@@ -573,6 +574,7 @@ export class HostService {
     agyDesktop: { start: async lease => this.#startManagedAgyDesktop(lease), stop: () => this.#stopManagedAgyDesktop() },
     opencode: { start: async lease => this.#startOpenCode(true, lease.isCurrent), stop: async () => this.#stopOpenCode() },
     openclaw: { start: async lease => this.#startOpenClaw(lease.isCurrent), stop: async () => this.#stopManagedOpenClaw() },
+    breezell: { start: async lease => this.#startBreezell(lease), stop: async () => this.#stopBreezell() },
   } satisfies Record<AgentKind, AgentLifecycleRegistration>, (kind, phase) => this.#options.log?.(`Agent ${kind} ${phase} failed`));
   #managedPolicy: AgentEnablementSnapshot | undefined;
   #disabledSources = new Set<AgentKind>();

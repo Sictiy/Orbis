@@ -358,7 +358,7 @@ export class DesktopRuntime {
       const keepKimi = this.#legacyKimiEnabled ?? kimi?.kimiCodeEnabled;
       const legacyKimiKind = kimi?.kimiCodeSource === "desktop" ? KIMI_DESKTOP_KIND : KIMI_KIND;
       return { ...(openClaw.url ? { openclaw: true } : {}), ...(keepKimi === undefined ? {} : { [legacyKimiKind]: keepKimi }), ...(this.#legacyDshEnabled ? { dsh: true } : {}), ...(this.#legacyCodexEnabled ? { codex: true } : {}), ...(this.#legacyPiEnabled ? { pi: true } : {}), ...(this.#legacyClaudeEnabled ? { claude: true } : {}) };
-    }, kind => (kind !== "agy" && kind !== "agyDesktop") || !this.#qa), snapshot => {
+    }, kind => ((kind !== "agy" && kind !== "agyDesktop") || !this.#qa) && (kind !== "breezell" || !this.#qa && process.platform === "win32")), snapshot => {
       if (!snapshot.agents.some(row => row.kind === "dshDesktop" && row.enabled)) this.#cancelDshDesktopOpen();
       if (!snapshot.agents.some(row => row.kind === "agyDesktop" && row.enabled)) {
         this.#agyDesktopRuntime = undefined;
@@ -1697,6 +1697,7 @@ export class DesktopRuntime {
         ...(this.#qa ? {} : { createKimiCodeRuntime, kimiCodeDesktopSupported: supportsKimiDesktop, openClawLauncher: createOpenClawLocalLauncher(),
           createOpenCodeConnection: () => new OpenCodeServiceConnection({ launcher: createOpenCodeLocalLauncher() }) }),
         agentEnablement: this.#agentEnablement,
+        breezell: this.#qa ? false : "desktop",
         extensionManager: this.#extensions,
         botManager: this.#bot,
         remoteDesktopManager: this.#remoteDesktop,

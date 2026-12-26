@@ -54,7 +54,7 @@ export class DeviceMessageRendering {
     const event = envelope.event as RuntimeEvent;
     const runtimeId = String(envelope.runtimeId);
     const bot = isBotRuntimeId(runtimeId);
-    const resolve = (path: string) => options.rich || bot ? this.#files.register(path, options.cwd, deviceId, runtimeId) : undefined;
+    const resolve = (path: string, workspaceOnly = false) => options.rich || bot ? this.#files.register(path, options.cwd, deviceId, runtimeId, workspaceOnly) : undefined;
     const project = (value: ChatMessage, streaming = false): ChatMessage => {
       const registered = new Map<string, string>();
       const register = (path: string, workspaceOnly = false) => {
@@ -62,7 +62,7 @@ export class DeviceMessageRendering {
         if (file) registered.set(file.referenceId, file.key);
         return file;
       };
-      let normalized = options.codex ? normalizeCodexMessage(value, register, streaming) : value;
+      let normalized = options.codex ? normalizeCodexMessage(value, register, streaming, options.rich ? path => register(path, true) : undefined) : value;
       if (value.role === "user" && options.cwd && (options.rich || bot)) {
         const projected = projectUserAttachments(normalized, options.cwd, resolve);
         // Codex echoes model image inputs as unavailable-image placeholders. The upload

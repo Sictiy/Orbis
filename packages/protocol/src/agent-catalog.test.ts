@@ -35,6 +35,7 @@ describe("unified cross-platform agent catalog (ADR-0106)", () => {
       "opencode",
       "agy",
       "agyDesktop",
+      "breezell",
     ]);
     expect(AGENT_ENABLEMENT_ORDER.slice(0, 5)).toEqual([
       "codex",

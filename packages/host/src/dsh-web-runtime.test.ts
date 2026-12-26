@@ -473,6 +473,20 @@ describe("DeepSeek Web runtime adapter", () => {
     expect((await f.runtime.catalog()).find(item => item.sessionId === "dsh:cold")?.name).toBe("实时标题");
   });
 
+  it("resumes a nonblank cold session through follow activation instead of minting a new session", async () => {
+    const f = discoveryFixture();
+    // History-bearing sessions are not reusable by `session/create`; their cwd may
+    // also be absent from the workspace registry.
+    f.list([{ ...f.live("history"), blank: false, agentAvailable: false }]);
+    await f.runtime.start();
+    const activated = await f.runtime.activate({ type: "resume", sessionId: "dsh:history" });
+    expect(activated).toEqual({ sessionId: "dsh:history", spawnMode: "headless" });
+    expect(f.request.mock.calls.some(([method]) => method === "session/create" || method === "workspace/create")).toBe(false);
+    const follow = f.follows().find(item => (item.args.request as { address: { sessionId: string } }).address.sessionId === "history")!;
+    expect(f.follows()).toHaveLength(1);
+    expect(follow.args).toMatchObject({ request: { address: { kind: "session", sessionId: "history" }, activate: true } });
+  });
+
   it("resumes a blank browser draft that the sidebar deliberately hides", async () => {
     const f = discoveryFixture();
     // A brand new browser Session has no content yet: native `blank` is true.

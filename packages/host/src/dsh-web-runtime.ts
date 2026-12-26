@@ -473,8 +473,9 @@ export class DshWebRuntime implements AgentBackend {
       if (!item) throw new ActivationError("session_not_found", `找不到这个 ${this.#flavor.product} 会话`);
       cwd = item.cwd; createdAt = item.createdAt; title = item.name;
       await this.#prepareModelCatalog(context?.deviceId !== "host:bot");
-      const workspaceId = await this.#ensureWorkspace(cwd);
-      await this.#client.request("session/create", { request: { sessionId: id, workspaceId } });
+      // `session/create` only reuses a blank draft in the requested workspace and otherwise
+      // mints a new session id. Cold history resumes through `session/follow` activation
+      // instead, which promotes the exact persisted session without creating a branch.
     }
     const selected = context?.configuration && await this.#configureLaunch(id, context.configuration, context.requireCurrent);
     if (!this.#ready) throw new ActivationError("agent_unsupported", `${this.#flavor.product} 已断开`);
@@ -585,7 +586,7 @@ export class DshWebRuntime implements AgentBackend {
     // Only follow a native live Agent (or an explicitly activated Session).
     // The opening supplies a tail plus the current assistant prefix.
     try {
-      session.unsubscribe = this.#client.subscribe("session/follow", { request: { address: { kind: "session", sessionId: session.id }, maxMessages: 2_000, assistantStream: true } },
+      session.unsubscribe = this.#client.subscribe("session/follow", { request: { address: { kind: "session", sessionId: session.id }, maxMessages: 2_000, assistantStream: true, activate: true } },
         frame => { if (generation === session.followGeneration) this.#follow(session, frame); }, fail);
     } catch (error) { fail(error); }
   }

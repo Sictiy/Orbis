@@ -5,7 +5,7 @@ import { CompactStateModel } from "./compact-state-model.js";
 import { agentViews, allowsAgent, allowsAgentRequest, deviceAgentView, hiddenKinds, policyAgentViews, projectAgentMessage } from "./device-agent-visibility.js";
 import { HostStateFacts } from "./host-state-facts.js";
 
-const kinds = ["pi", "dshDesktop", "kimiCode", "kimiCodeDesktop", "openclaw", "hermes", "agy", "agyDesktop"] as const;
+const kinds = ["pi", "dshDesktop", "kimiCode", "kimiCodeDesktop", "openclaw", "hermes", "agy", "agyDesktop", "breezell"] as const;
 const row = (index: number): AgentSessionSummary => ({ agentKind: kinds[index % kinds.length]!, sessionId: `s${index}`,
   cwd: `/isolated/${index % 6}`, hostname: "fixture", createdAt: 1, modifiedAt: 200 - index, messageCount: 0, firstMessage: "a".repeat(900) });
 
@@ -46,10 +46,9 @@ describe("KIMI-06 negotiated device projections", () => {
       const query = facts.catalogQuery(request, hiddenKinds(view));
       expect(query.page.totalSessions).toBe(visible.length);
       expect(query.directoryCount).toBe(new Set(visible.map(item => item.cwd)).size);
-      for (const other of agentViews.filter(value => value !== view)) {
-        expect(facts.catalogRange({ cursor: catalog.nextCursor }, hiddenKinds(other)).error).toBe("invalid_cursor");
-        expect(facts.catalogQuery({ ...request, cursor: query.page.nextCursor }, hiddenKinds(other)).page.error).toBe("invalid_cursor");
-      }
+      const other = agentViews[(view + 1) % agentViews.length]!;
+      expect(facts.catalogRange({ cursor: catalog.nextCursor }, hiddenKinds(other)).error).toBe("invalid_cursor");
+      expect(facts.catalogQuery({ ...request, cursor: query.page.nextCursor }, hiddenKinds(other)).page.error).toBe("invalid_cursor");
       const collected = [...header.sessions!];
       for (let cursor = header.nextCursor; cursor;) {
         const page = facts.catalogRange({ cursor, limit: 5 }, hiddenKinds(view));

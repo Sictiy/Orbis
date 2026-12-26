@@ -216,7 +216,7 @@ import { BreezellSetupError, prepareBreezellDesktop } from "./breezell-setup.js"
 import { OpenCodeBackend } from "./opencode-backend.js";
 import { MessageFileReferences, validMessageFilePathText } from "./message-file-references.js";
 import type { DshRuntime } from "./dsh-runtime.js";
-import { AGY_DESKTOP_KIND, DSH_DESKTOP_KIND, OPENCODE_KIND, OPENCODE_RUNTIME_PREFIX, policyAgentViews, allowsAgent, allowsAgentIdentity, allowsAgentRequest, allowsRuntime, applyDeviceViewEpoch, deviceAgentView,
+import { AGY_DESKTOP_KIND, DSH_DESKTOP_KIND, OPENCODE_KIND, OPENCODE_RUNTIME_PREFIX, allowsAgent, allowsAgentIdentity, allowsAgentRequest, allowsRuntime, applyDeviceViewEpoch, deviceAgentView,
   hiddenKinds, negotiatedAgentFeature, projectAgentMessage, projectBackendDomain, type AgentView } from "./device-agent-visibility.js";
 import { OpenClawBackend } from "./openclaw-backend.js";
 import { loadOpenClawConfig, openClawUrl, type OpenClawConfig } from "./openclaw-gateway.js";
@@ -917,7 +917,7 @@ export class HostService {
     }), agents, launchableAgents, codexDesktop: this.#codexDesktopSnapshot(), dshDesktop: this.#dshDesktopSnapshot(), agyDesktop: this.#agyDesktopSnapshot() });
     const catalog = this.#hostStateFacts.read();
     const candidates = [...(this.#catalogCache?.sessions ?? []), ...publicRuntimes];
-    const views = policyAgentViews(this.#disabledSources);
+    const views = [...new Set([0, ...[...this.#deviceFeatures.keys()].map(deviceId => this.#agentView(deviceId))])];
     for (const view of this.#workspaceViews.keys()) if (!views.includes(view)) this.#workspaceViews.delete(view);
     for (const view of views) {
       const grouped = new Map<string, Set<string>>();
@@ -1493,8 +1493,9 @@ export class HostService {
     const project = (deviceId: string, scope: StateScope, domain: string, value: unknown, activeOnly: boolean) => this.#projectHostDomain(deviceId, scope, domain, value, activeOnly);
     const isDeviceMsgCongested = (deviceId: string): boolean => this.#links.get(deviceId)?.isMsgCongested() === true;
     this.#agentStateSubscriptions = new AgentStateSubscriptions(agentStateRegistry, (deviceId, message) => this.#sendToDevice(deviceId, message), project, isDeviceMsgCongested);
-    this.#compactState = new CompactStateModel(agentStateRegistry, value => new Map(policyAgentViews(this.#disabledSources).filter(view => view !== 0).map(view =>
-      [view, this.#projectCatalog(view, value)])));
+    this.#compactState = new CompactStateModel(agentStateRegistry, value => new Map(
+      [...new Set([...this.#links.keys()].map(id => this.#agentView(id)))].filter(view => view !== 0)
+        .map(view => [view, this.#projectCatalog(view, value)])));
     this.#compactStateSubscriptions = new AgentStateSubscriptions(this.#compactState.registry, (deviceId, message) => this.#sendToDevice(deviceId, message), project, isDeviceMsgCongested);
     for (const codex of [options.codexRuntime, options.codexDesktopRuntime]) {
       if (codex !== undefined) this.#attachCodexBackend(codex);

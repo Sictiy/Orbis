@@ -276,7 +276,7 @@ describe("BotManager v2 (ADR-0107 Pure Pi Core In-Process Foreman)", () => {
   // Other dispatchable backends have no independent full sandbox setting. A tool
   // payload must not substitute approval bypasses for the Codex worker default.
   const nativeWorkers = WIRE_AGENT_KINDS.filter(kind =>
-    !["codex", "codexDesktop", "kimiCode", "kimiCodeDesktop", "openclaw"].includes(kind));
+    !["codex", "codexDesktop", "kimiCode", "kimiCodeDesktop", "openclaw", "breezell"].includes(kind));
   it.each(nativeWorkers)("keeps native permissions on project-bound %s dispatch", async agentKind => {
     const root = await makeTempDir("orbis-bot-native-workers-");
     const repoPath = join(root, "project");

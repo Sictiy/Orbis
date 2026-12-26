@@ -9,6 +9,7 @@ COPY packages/runtime-bridge/package.json ./packages/runtime-bridge/
 COPY packages/remote-interaction-sdk/package.json ./packages/remote-interaction-sdk/
 COPY packages/pi-extension/package.json ./packages/pi-extension/
 COPY packages/claude-mod/package.json ./packages/claude-mod/
+COPY packages/breezell-extension/package.json ./packages/breezell-extension/
 ARG NPM_REGISTRY=https://registry.npmjs.org
 
 FROM manifests AS dependencies

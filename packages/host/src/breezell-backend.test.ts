@@ -25,7 +25,7 @@ function unusedPort(): Promise<number> {
 
 function activateExtension(source: string, vscode: object) {
   const subscriptions: { dispose(): void }[] = [];
-  const module = { exports: { activate: (_: { subscriptions: typeof subscriptions }) => {} } };
+  const module = { exports: { activate: (...args: [{ subscriptions: typeof subscriptions }]) => { void args; } } };
   const require = createRequire(import.meta.url);
   runInNewContext(source, { require: (name: string) => name === "vscode" ? vscode : require(name), module,
     WebSocket, process, Buffer, setTimeout, clearTimeout, setInterval, clearInterval });

@@ -17,7 +17,7 @@ class GenerateAgentCatalogTest(unittest.TestCase):
         self.assertEqual(len(files), 4)
         self.assertEqual(
             data["orders"]["wireAgentKinds"],
-            ["pi", "codex", "codexDesktop", "dsh", "claude", "dshDesktop", "hermes", "kimiCode", "kimiCodeDesktop", "openclaw", "opencode", "agy", "agyDesktop"],
+            ["pi", "codex", "codexDesktop", "dsh", "claude", "dshDesktop", "hermes", "kimiCode", "kimiCodeDesktop", "openclaw", "opencode", "agy", "agyDesktop", "breezell"],
         )
         self.assertEqual(
             data["orders"]["enablementOrder"][:5],
@@ -25,7 +25,7 @@ class GenerateAgentCatalogTest(unittest.TestCase):
         )
         self.assertEqual(
             data["orders"]["draftFamilyOrder"],
-            ["codex", "claude", "dsh", "pi", "kimiCode", "openclaw", "hermes", "agy", "opencode"],
+            ["codex", "claude", "dsh", "pi", "kimiCode", "openclaw", "hermes", "agy", "opencode", "breezell"],
         )
         # ADR-0106: dsh badge is unified to "web" across Host, Android, and iOS while keeping wire label compatible.
         self.assertEqual(data["agents"]["dsh"]["variantBadge"], "web")
